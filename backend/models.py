@@ -1,0 +1,147 @@
+from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, ForeignKey, Text, Enum as SQLEnum
+from sqlalchemy.orm import relationship
+from database import Base
+from datetime import datetime
+import enum
+
+class UserRole(str, enum.Enum):
+    ADMIN = "admin"
+    ANALYST = "analyst"
+    VIEWER = "viewer"
+
+class PlotStatus(str, enum.Enum):
+    COMPLIANT = "compliant"
+    VIOLATION = "violation"
+    UNDERUTILIZED = "underutilized"
+
+class ViolationType(str, enum.Enum):
+    ENCROACHMENT = "encroachment"
+    UNAUTHORIZED_CONSTRUCTION = "unauthorized_construction"
+    BOUNDARY_VIOLATION = "boundary_violation"
+    FINANCIAL_NON_COMPLIANCE = "financial_non_compliance"
+
+class AlertSeverity(str, enum.Enum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    CRITICAL = "critical"
+
+# User Model
+class User(Base):
+    __tablename__ = "users"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    username = Column(String(50), unique=True, index=True)
+    email = Column(String(100), unique=True, index=True)
+    hashed_password = Column(String(255))
+    role = Column(SQLEnum(UserRole), default=UserRole.VIEWER)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+# Plot Model
+class Plot(Base):
+    __tablename__ = "plots"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    plot_id = Column(String(50), unique=True, index=True)  # e.g., "SILTARA-A-001"
+    industry_name = Column(String(200))
+    industry_type = Column(String(100))
+    
+    # Location
+    industrial_area = Column(String(100))  # e.g., "Siltara", "Urla", "Bhilai"
+    sector = Column(String(50))
+    
+    # Coordinates (GeoJSON polygon stored as text for simplicity)
+    coordinates = Column(Text)  # JSON array of [lng, lat] pairs
+    center_lat = Column(Float)
+    center_lng = Column(Float)
+    
+    # Allotment Details
+    allotted_area_sqm = Column(Float)
+    actual_used_area_sqm = Column(Float, nullable=True)
+    allotment_date = Column(DateTime)
+    
+    # Status
+    status = Column(SQLEnum(PlotStatus), default=PlotStatus.COMPLIANT)
+    last_inspection_date = Column(DateTime, nullable=True)
+    drone_verification_required = Column(Boolean, default=False)
+    
+    # Financial
+    lease_paid = Column(Boolean, default=True)
+    water_charges_paid = Column(Boolean, default=True)
+    other_dues_clear = Column(Boolean, default=True)
+    
+    # Timestamps
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    violations = relationship("Violation", back_populates="plot")
+    alerts = relationship("Alert", back_populates="plot")
+
+# Violation Model
+class Violation(Base):
+    __tablename__ = "violations"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    plot_id = Column(Integer, ForeignKey("plots.id"))
+    
+    violation_type = Column(SQLEnum(ViolationType))
+    description = Column(Text)
+    
+    # Detection Details
+    detected_date = Column(DateTime, default=datetime.utcnow)
+    detected_by = Column(String(50))  # "satellite", "manual", "system"
+    
+    # Area affected (for encroachment)
+    affected_area_sqm = Column(Float, nullable=True)
+    
+    # Images
+    before_image_url = Column(String(500), nullable=True)
+    after_image_url = Column(String(500), nullable=True)
+    
+    # Resolution
+    is_resolved = Column(Boolean, default=False)
+    resolved_date = Column(DateTime, nullable=True)
+    resolution_notes = Column(Text, nullable=True)
+    
+    # Relationship
+    plot = relationship("Plot", back_populates="violations")
+
+# Alert Model
+class Alert(Base):
+    __tablename__ = "alerts"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    plot_id = Column(Integer, ForeignKey("plots.id"), nullable=True)
+    
+    title = Column(String(200))
+    message = Column(Text)
+    severity = Column(SQLEnum(AlertSeverity), default=AlertSeverity.MEDIUM)
+    
+    # Alert Type
+    alert_type = Column(String(50))  # "encroachment", "unused_plot", "financial", "system"
+    
+    # Status
+    is_read = Column(Boolean, default=False)
+    is_dismissed = Column(Boolean, default=False)
+    
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relationship
+    plot = relationship("Plot", back_populates="alerts")
+
+# Report Model (for tracking generated reports)
+class Report(Base):
+    __tablename__ = "reports"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    report_type = Column(String(50))  # "compliance", "violation_summary", "analytics"
+    title = Column(String(200))
+    generated_by = Column(Integer, ForeignKey("users.id"))
+    file_path = Column(String(500), nullable=True)
+    
+    # Filters used
+    filters = Column(Text, nullable=True)  # JSON
+    
+    created_at = Column(DateTime, default=datetime.utcnow)
