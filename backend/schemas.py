@@ -190,3 +190,75 @@ class ReportResponse(BaseModel):
     
     class Config:
         from_attributes = True
+
+# Drone Dispatch Schemas
+class DroneDispatchStatus(str, Enum):
+    SCHEDULED = "scheduled"
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+
+class SurveyType(str, Enum):
+    QUICK = "quick"
+    DETAILED = "detailed"
+    FULL_3D = "full_3d"
+
+class VerificationResult(str, Enum):
+    CONFIRMED = "confirmed"
+    DISMISSED = "dismissed"
+    ESCALATED = "escalated"
+
+class DroneDispatchCreate(BaseModel):
+    plot_id: int
+    scheduled_date: datetime
+    priority: str = "medium"
+    survey_type: SurveyType = SurveyType.DETAILED
+    notes: Optional[str] = None
+
+class DroneDispatchUpdate(BaseModel):
+    status: Optional[DroneDispatchStatus] = None
+    scheduled_date: Optional[datetime] = None
+    priority: Optional[str] = None
+    notes: Optional[str] = None
+
+class DroneDispatchResponse(BaseModel):
+    id: int
+    plot_id: int
+    scheduled_by: int
+    scheduled_date: datetime
+    priority: str
+    survey_type: SurveyType
+    status: DroneDispatchStatus
+    notes: Optional[str]
+    created_at: datetime
+    completed_at: Optional[datetime]
+    plot_name: Optional[str] = None
+    plot_code: Optional[str] = None
+    industrial_area: Optional[str] = None
+    
+    class Config:
+        from_attributes = True
+
+class FieldVerificationCreate(BaseModel):
+    result: VerificationResult
+    findings: str
+    photos: Optional[List[str]] = None
+    boundary_deviation_pct: Optional[float] = None
+    unauthorized_structures: bool = False
+    encroachment_area_sqm: Optional[float] = None
+
+class FieldVerificationResponse(BaseModel):
+    id: int
+    dispatch_id: int
+    verified_by: int
+    result: VerificationResult
+    findings: str
+    photos: Optional[str]
+    boundary_deviation_pct: Optional[float]
+    unauthorized_structures: bool
+    encroachment_area_sqm: Optional[float]
+    created_at: datetime
+    
+    class Config:
+        from_attributes = True
+

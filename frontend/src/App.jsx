@@ -5,6 +5,7 @@ import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Reports from './pages/Reports';
 import Analytics from './pages/Analytics';
+import FieldVerification from './pages/FieldVerification';
 
 const ProtectedRoute = ({ children }) => {
     const { isAuthenticated, loading } = useAuth();
@@ -49,6 +50,14 @@ function App() {
                 element={
                     <ProtectedRoute>
                         <Analytics />
+                    </ProtectedRoute>
+                }
+            />
+            <Route
+                path="/verification"
+                element={
+                    <ProtectedRoute>
+                        <FieldVerification />
                     </ProtectedRoute>
                 }
             />

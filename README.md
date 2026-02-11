@@ -69,3 +69,13 @@ pip install -r requirements.txt
 | **Admin** | `admin` | `admin123` |
 | **Analyst** | `analyst` | `analyst123` |
 | **Viewer** | `viewer` | `viewer123` |
+
+
+# run the project
+
+# Backend
+cd backend
+python -m uvicorn main:app --reload --port 8000
+# Frontend
+cd frontend
+npm run dev

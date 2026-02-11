@@ -1,11 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import ImageComparison from '../ImageComparison/ImageComparison';
+import RiskScoreGauge from '../RiskScoreGauge/RiskScoreGauge';
+import DroneDispatchModal from '../DroneDispatch/DroneDispatchModal';
 import api from '../../api/axios';
 
 const PlotPanel = ({ plot, onClose, onUpdate }) => {
     const { hasRole } = useAuth();
     const canEdit = hasRole(['admin', 'analyst']);
+    const [showDroneModal, setShowDroneModal] = useState(false);
 
     if (!plot) return null;
 
@@ -21,15 +24,6 @@ const PlotPanel = ({ plot, onClose, onUpdate }) => {
             onUpdate();
         } catch (error) {
             console.error('Failed to flag violation:', error);
-        }
-    };
-
-    const handleToggleDrone = async () => {
-        try {
-            await api.post(`/plots/${plot.id}/mark-drone-required?required=${!plot.drone_verification_required}`);
-            onUpdate();
-        } catch (error) {
-            console.error('Failed to toggle drone requirement:', error);
         }
     };
 
@@ -80,6 +74,9 @@ const PlotPanel = ({ plot, onClose, onUpdate }) => {
                         <span className="plot-detail-value">{plot.sector || 'N/A'}</span>
                     </div>
                 </div>
+
+                {/* Risk Score Gauge */}
+                <RiskScoreGauge plot={plot} />
 
                 {/* Satellite Comparison */}
                 <div className="plot-section">
@@ -171,11 +168,11 @@ const PlotPanel = ({ plot, onClose, onUpdate }) => {
                                 </button>
                             )}
                             <button
-                                className={`btn ${plot.drone_verification_required ? 'btn-secondary' : 'btn-primary'}`}
-                                onClick={handleToggleDrone}
+                                className="btn btn-primary"
+                                onClick={() => setShowDroneModal(true)}
                             >
                                 <span>🚁</span>
-                                {plot.drone_verification_required ? 'Remove Drone Flag' : 'Mark for Drone Survey'}
+                                Schedule Drone Survey
                             </button>
                         </div>
                     </div>
@@ -196,6 +193,14 @@ const PlotPanel = ({ plot, onClose, onUpdate }) => {
                     </div>
                 </div>
             </div>
+
+            {/* Drone Dispatch Modal */}
+            <DroneDispatchModal
+                isOpen={showDroneModal}
+                onClose={() => setShowDroneModal(false)}
+                plot={plot}
+                onDispatched={() => { onUpdate(); setShowDroneModal(false); }}
+            />
         </div>
     );
 };

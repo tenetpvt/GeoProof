@@ -78,6 +78,7 @@ class Plot(Base):
     # Relationships
     violations = relationship("Violation", back_populates="plot")
     alerts = relationship("Alert", back_populates="plot")
+    drone_dispatches = relationship("DroneDispatch", back_populates="plot")
 
 # Violation Model
 class Violation(Base):
@@ -145,3 +146,68 @@ class Report(Base):
     filters = Column(Text, nullable=True)  # JSON
     
     created_at = Column(DateTime, default=datetime.utcnow)
+
+# Drone Dispatch Enums
+class DroneDispatchStatus(str, enum.Enum):
+    SCHEDULED = "scheduled"
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+
+class SurveyType(str, enum.Enum):
+    QUICK = "quick"
+    DETAILED = "detailed"
+    FULL_3D = "full_3d"
+
+class VerificationResult(str, enum.Enum):
+    CONFIRMED = "confirmed"
+    DISMISSED = "dismissed"
+    ESCALATED = "escalated"
+
+# Drone Dispatch Model
+class DroneDispatch(Base):
+    __tablename__ = "drone_dispatches"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    plot_id = Column(Integer, ForeignKey("plots.id"))
+    scheduled_by = Column(Integer, ForeignKey("users.id"))
+    
+    # Scheduling
+    scheduled_date = Column(DateTime)
+    priority = Column(String(20), default="medium")  # low, medium, high, critical
+    survey_type = Column(SQLEnum(SurveyType), default=SurveyType.DETAILED)
+    status = Column(SQLEnum(DroneDispatchStatus), default=DroneDispatchStatus.SCHEDULED)
+    
+    notes = Column(Text, nullable=True)
+    
+    # Timestamps
+    created_at = Column(DateTime, default=datetime.utcnow)
+    completed_at = Column(DateTime, nullable=True)
+    
+    # Relationships
+    plot = relationship("Plot", back_populates="drone_dispatches")
+    verification = relationship("FieldVerification", back_populates="dispatch", uselist=False)
+
+# Field Verification Model
+class FieldVerification(Base):
+    __tablename__ = "field_verifications"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    dispatch_id = Column(Integer, ForeignKey("drone_dispatches.id"))
+    verified_by = Column(Integer, ForeignKey("users.id"))
+    
+    # Results
+    result = Column(SQLEnum(VerificationResult))
+    findings = Column(Text)
+    photos = Column(Text, nullable=True)  # JSON array of photo URLs
+    
+    # Measurements
+    boundary_deviation_pct = Column(Float, nullable=True)
+    unauthorized_structures = Column(Boolean, default=False)
+    encroachment_area_sqm = Column(Float, nullable=True)
+    
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relationship
+    dispatch = relationship("DroneDispatch", back_populates="verification")
+
