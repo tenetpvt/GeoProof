@@ -9,23 +9,35 @@ const RiskScoreGauge = ({ plot }) => {
         const factors = [];
         let totalScore = 0;
 
-        // 1. Land utilization deviation (0-30 points)
+        // 1. Utilization Risk (0-30 points)
         const utilization = plot.allotted_area_sqm && plot.actual_used_area_sqm
             ? (plot.actual_used_area_sqm / plot.allotted_area_sqm) * 100
             : 100;
-        const utilizationDeviation = Math.abs(utilization - 100);
-        const landScore = utilizationDeviation > 20 ? 30
-            : utilizationDeviation > 10 ? 20
-                : utilizationDeviation > 5 ? 10
-                    : 5;
-        factors.push({ name: 'Land Utilization', score: landScore, max: 30, detail: `${utilization.toFixed(1)}% used` });
+
+        let landScore;
+        if (utilization > 100) {
+            // Overutilization (Encroachment) - Stricter penalties
+            landScore = utilization > 150 ? 30
+                : utilization > 120 ? 25
+                    : utilization > 110 ? 20
+                        : utilization > 105 ? 15
+                            : 10; // Even small encroachment gets Moderate risk
+        } else {
+            // Underutilization
+            landScore = utilization < 50 ? 30
+                : utilization < 75 ? 20
+                    : utilization < 90 ? 10
+                        : 2; // Close to 100 is good (low risk)
+        }
+
+        factors.push({ name: 'Utilization Risk', score: landScore, max: 30, detail: `${utilization.toFixed(1)}% used` });
         totalScore += landScore;
 
-        // 2. Compliance status (0-25 points)
+        // 2. Compliance Risk (0-25 points)
         const complianceScore = plot.status === 'violation' ? 25
             : plot.status === 'underutilized' ? 15
                 : 3;
-        factors.push({ name: 'Compliance Status', score: complianceScore, max: 25, detail: plot.status });
+        factors.push({ name: 'Compliance Risk', score: complianceScore, max: 25, detail: plot.status });
         totalScore += complianceScore;
 
         // 3. Financial compliance (0-20 points)
@@ -127,8 +139,8 @@ const RiskScoreGauge = ({ plot }) => {
 
             <div className="risk-gauge-body">
                 {/* SVG Gauge */}
-                <div className="risk-gauge-svg-wrapper">
-                    <svg width={size} height={size * 0.65} viewBox={`0 0 ${size} ${size * 0.7}`}>
+                <div className="risk-gauge-svg-wrapper" style={{ marginTop: '10px' }}>
+                    <svg width={size} height={size * 0.85} viewBox={`0 0 ${size} ${size * 0.85}`} style={{ overflow: 'visible' }}>
                         {/* Background arc */}
                         <path
                             d={createArc(startAngle, endAngle)}
@@ -136,6 +148,7 @@ const RiskScoreGauge = ({ plot }) => {
                             stroke="var(--gray-700)"
                             strokeWidth={strokeWidth}
                             strokeLinecap="round"
+                            opacity="0.3"
                         />
 
                         {/* Gradient segments */}
@@ -156,7 +169,7 @@ const RiskScoreGauge = ({ plot }) => {
                                 stroke="url(#riskGradient)"
                                 strokeWidth={strokeWidth}
                                 strokeLinecap="round"
-                                style={{ filter: `drop-shadow(0 0 6px ${risk.color}40)` }}
+                                style={{ filter: `drop-shadow(0 0 8px ${risk.color}60)` }}
                             />
                         )}
 
@@ -177,6 +190,7 @@ const RiskScoreGauge = ({ plot }) => {
                                         x2={outer.x} y2={outer.y}
                                         stroke="var(--gray-500)"
                                         strokeWidth="1.5"
+                                        opacity="0.5"
                                     />
                                 </g>
                             );
@@ -185,7 +199,7 @@ const RiskScoreGauge = ({ plot }) => {
                         {/* Needle */}
                         {(() => {
                             const needleAngle = startAngle + (totalArc * animatedScore / 100);
-                            const needleLength = radius - 20;
+                            const needleLength = radius - 15;
                             const rad = (needleAngle - 90) * Math.PI / 180;
                             const tip = {
                                 x: center + needleLength * Math.cos(rad),
@@ -197,54 +211,78 @@ const RiskScoreGauge = ({ plot }) => {
                                         x1={center} y1={center}
                                         x2={tip.x} y2={tip.y}
                                         stroke={risk.color}
-                                        strokeWidth="2.5"
+                                        strokeWidth="4"
                                         strokeLinecap="round"
-                                        style={{ filter: `drop-shadow(0 0 4px ${risk.color})` }}
+                                        style={{ filter: `drop-shadow(0 0 6px ${risk.color})`, transition: 'stroke 0.3s ease' }}
                                     />
-                                    <circle cx={center} cy={center} r="5" fill={risk.color} />
-                                    <circle cx={center} cy={center} r="2.5" fill="var(--surface)" />
+                                    <circle cx={center} cy={center} r="6" fill={risk.color} />
+                                    <circle cx={center} cy={center} r="3" fill="var(--surface)" />
                                 </>
                             );
                         })()}
 
                         {/* Center text */}
-                        <text x={center} y={center + 22} textAnchor="middle" fill="var(--text-primary)" fontSize="22" fontWeight="700">
+                        <text x={center} y={center + 15} textAnchor="middle" fill="var(--text-primary)" fontSize="36" fontWeight="800" style={{ filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.5))' }}>
                             {animatedScore}
                         </text>
-                        <text x={center} y={center + 34} textAnchor="middle" fill="var(--text-muted)" fontSize="9">
-                            / 100
+                        <text x={center} y={center + 35} textAnchor="middle" fill="var(--text-secondary)" fontSize="11" fontWeight="600" letterSpacing="0.05em">
+                            RISK SCORE
                         </text>
                     </svg>
                 </div>
 
                 {/* Risk Level Badge */}
-                <div className="risk-level-badge" style={{ background: risk.bg, color: risk.color }}>
-                    <span className="risk-level-dot" style={{ background: risk.color }}></span>
+                <div className="risk-level-badge" style={{
+                    marginTop: '16px',
+                    background: risk.bg,
+                    color: risk.color,
+                    padding: '8px 20px',
+                    borderRadius: '24px',
+                    fontSize: '0.9375rem',
+                    fontWeight: '800',
+                    letterSpacing: '0.05em',
+                    boxShadow: `0 4px 12px ${risk.bg}`,
+                    border: `1px solid ${risk.color}40`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px'
+                }}>
+                    <span className="risk-level-dot" style={{
+                        background: risk.color,
+                        width: '10px',
+                        height: '10px',
+                        borderRadius: '50%',
+                        display: 'block',
+                        boxShadow: `0 0 8px ${risk.color}`
+                    }}></span>
                     {risk.label} RISK
                 </div>
             </div>
 
             {/* Risk Factor Breakdown */}
             {showBreakdown && (
-                <div className="risk-breakdown">
+                <div className="risk-breakdown" style={{ marginTop: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                     {riskData.factors.map((factor, i) => (
                         <div key={i} className="risk-factor">
-                            <div className="risk-factor-header">
-                                <span className="risk-factor-name">{factor.name}</span>
-                                <span className="risk-factor-score">{factor.score}/{factor.max}</span>
+                            <div className="risk-factor-header" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px', fontSize: '0.8125rem' }}>
+                                <span className="risk-factor-name" style={{ color: 'var(--text-secondary)', fontWeight: '500' }}>{factor.name}</span>
+                                <span className="risk-factor-score" style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>{factor.score}/{factor.max}</span>
                             </div>
-                            <div className="risk-factor-bar-bg">
+                            <div className="risk-factor-bar-bg" style={{ height: '6px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '3px', overflow: 'hidden' }}>
                                 <div
                                     className="risk-factor-bar-fill"
                                     style={{
                                         width: `${(factor.score / factor.max) * 100}%`,
-                                        background: factor.score / factor.max > 0.7 ? '#ef4444'
-                                            : factor.score / factor.max > 0.4 ? '#f59e0b'
-                                                : '#10b981'
+                                        height: '100%',
+                                        background: factor.score / factor.max > 0.6 ? '#ef4444' // High contribution
+                                            : factor.score / factor.max > 0.3 ? '#f59e0b' // Medium
+                                                : '#10b981', // Low
+                                        borderRadius: '3px',
+                                        transition: 'width 1s cubic-bezier(0.4, 0, 0.2, 1)'
                                     }}
                                 ></div>
                             </div>
-                            <span className="risk-factor-detail">{factor.detail}</span>
+                            <span className="risk-factor-detail" style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>{factor.detail}</span>
                         </div>
                     ))}
                 </div>

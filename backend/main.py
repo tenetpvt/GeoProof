@@ -4,7 +4,7 @@ from database import engine
 import models
 
 # Import routers
-from routers import auth, plots, violations, alerts, analytics, reports, notifications, drone_dispatch
+from routers import auth, plots, violations, alerts, analytics, reports, notifications, drone_dispatch, ai
 
 # Create database tables
 models.Base.metadata.create_all(bind=engine)
@@ -21,7 +21,7 @@ app = FastAPI(
 # CORS configuration
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173"],
+    allow_origins=["http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173", "http://localhost:4173", "http://127.0.0.1:4173"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -37,6 +37,7 @@ app.include_router(analytics.router)
 app.include_router(reports.router)
 app.include_router(notifications.router)
 app.include_router(drone_dispatch.router)
+app.include_router(ai.router)
 
 @app.get("/")
 async def root():
