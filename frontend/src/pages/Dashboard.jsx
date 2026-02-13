@@ -19,6 +19,10 @@ const Dashboard = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [showSearchResults, setShowSearchResults] = useState(false);
 
+    // Encroachment drawing state
+    const [isDrawing, setIsDrawing] = useState(false);
+    const [encroachmentData, setEncroachmentData] = useState(null);
+
     useEffect(() => {
         if (token) {
             fetchData();
@@ -262,6 +266,9 @@ const Dashboard = () => {
                         plots={filteredPlots}
                         onPlotSelect={handlePlotSelect}
                         selectedPlot={selectedPlot}
+                        isDrawing={isDrawing}
+                        onEncroachmentDrawn={(coords, area) => setEncroachmentData({ coordinates: coords, area })}
+                        encroachmentBoundary={null}
                     />
                 </div>
             </div>
@@ -270,11 +277,15 @@ const Dashboard = () => {
             {selectedPlot && (
                 <PlotPanel
                     plot={selectedPlot}
-                    onClose={() => setSelectedPlot(null)}
+                    onClose={() => { setSelectedPlot(null); setIsDrawing(false); setEncroachmentData(null); }}
                     onUpdate={() => {
                         fetchData();
                         handlePlotSelect(selectedPlot);
                     }}
+                    isDrawing={isDrawing}
+                    onStartDrawing={() => { setIsDrawing(true); setEncroachmentData(null); }}
+                    onStopDrawing={() => { setIsDrawing(false); setEncroachmentData(null); }}
+                    encroachmentData={encroachmentData}
                 />
             )}
 

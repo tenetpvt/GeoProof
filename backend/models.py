@@ -97,6 +97,9 @@ class Violation(Base):
     # Area affected (for encroachment)
     affected_area_sqm = Column(Float, nullable=True)
     
+    # Encroachment boundary polygon (JSON array of [lng, lat] pairs)
+    encroachment_boundary = Column(Text, nullable=True)
+    
     # Images
     before_image_url = Column(String(500), nullable=True)
     after_image_url = Column(String(500), nullable=True)

@@ -15,7 +15,25 @@ const AIAnalyst = ({ plot }) => {
             if (summary) return; // Prevent redundant calls
 
             try {
-                const response = await api.post('/ai/analyze', plot);
+                // Construct payload matching backend PlotData schema
+                const utilization = plot.allotted_area_sqm > 0
+                    ? ((plot.actual_used_area_sqm || 0) / plot.allotted_area_sqm) * 100
+                    : 0;
+
+                const aiPayload = {
+                    plot_id: plot.plot_id,
+                    status: plot.status,
+                    industry_name: plot.industry_name,
+                    allotted_area_sqm: plot.allotted_area_sqm,
+                    used_area_sqm: plot.actual_used_area_sqm || 0,
+                    utilization_percentage: utilization.toFixed(2),
+                    lease_paid: Boolean(plot.lease_paid),
+                    water_charges_paid: Boolean(plot.water_charges_paid),
+                    other_dues_clear: Boolean(plot.other_dues_clear),
+                    last_inspection_date: plot.last_inspection_date ? new Date(plot.last_inspection_date).toISOString().split('T')[0] : null
+                };
+
+                const response = await api.post('/ai/analyze', aiPayload);
                 setSummary(response.data.summary);
                 // Add initial AI greeting
                 setMessages([

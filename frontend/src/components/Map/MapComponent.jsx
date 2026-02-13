@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import Map from 'ol/Map';
 import View from 'ol/View';
 import TileLayer from 'ol/layer/Tile';
@@ -6,12 +6,15 @@ import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 import OSM from 'ol/source/OSM';
 import XYZ from 'ol/source/XYZ';
-import { fromLonLat } from 'ol/proj';
+import { fromLonLat, toLonLat } from 'ol/proj';
 import Feature from 'ol/Feature';
 import Point from 'ol/geom/Point';
 import Polygon from 'ol/geom/Polygon';
 import { Style, Fill, Stroke, Circle as CircleStyle, Text } from 'ol/style';
 import Overlay from 'ol/Overlay';
+import Draw from 'ol/interaction/Draw';
+import Modify from 'ol/interaction/Modify';
+import { getArea } from 'ol/sphere';
 import 'ol/ol.css';
 
 const STATUS_COLORS = {
@@ -20,12 +23,19 @@ const STATUS_COLORS = {
     underutilized: '#f59e0b'
 };
 
-const MapComponent = ({ plots, onPlotSelect, selectedPlot }) => {
+const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroachmentDrawn, encroachmentBoundary }) => {
     const mapRef = useRef(null);
     const mapInstanceRef = useRef(null);
     const vectorSourceRef = useRef(null);
     const popupRef = useRef(null);
     const overlayRef = useRef(null);
+
+    // Drawing refs
+    const drawSourceRef = useRef(null);
+    const drawInteractionRef = useRef(null);
+    const modifyInteractionRef = useRef(null);
+    const areaOverlayRef = useRef(null);
+    const areaTooltipRef = useRef(null);
 
     const [activeLayer, setActiveLayer] = useState('osm');
     const [showAllotment, setShowAllotment] = useState(true);
@@ -36,6 +46,9 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot }) => {
 
         // Vector source for plots
         vectorSourceRef.current = new VectorSource();
+
+        // Draw source for encroachment polygons
+        drawSourceRef.current = new VectorSource();
 
         // OSM base layer
         const osmLayer = new TileLayer({
@@ -57,13 +70,35 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot }) => {
         // Vector layer for plots
         const vectorLayer = new VectorLayer({
             source: vectorSourceRef.current,
-            style: (feature) => createPlotStyle(feature)
+            style: (feature) => createPlotStyle(feature),
+            properties: { name: 'plots' }
+        });
+
+        // Draw layer for encroachment polygons
+        const drawLayer = new VectorLayer({
+            source: drawSourceRef.current,
+            style: new Style({
+                stroke: new Stroke({
+                    color: '#ff6b35',
+                    width: 3,
+                    lineDash: [10, 6]
+                }),
+                fill: new Fill({
+                    color: 'rgba(255, 107, 53, 0.2)'
+                }),
+                image: new CircleStyle({
+                    radius: 6,
+                    fill: new Fill({ color: '#ff6b35' }),
+                    stroke: new Stroke({ color: '#ffffff', width: 2 })
+                })
+            }),
+            properties: { name: 'draw' }
         });
 
         // Create map
         const map = new Map({
             target: mapRef.current,
-            layers: [osmLayer, satelliteLayer, vectorLayer],
+            layers: [osmLayer, satelliteLayer, vectorLayer, drawLayer],
             view: new View({
                 center: fromLonLat([81.6296, 21.2514]), // Raipur, Chhattisgarh
                 zoom: 11
@@ -79,8 +114,34 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot }) => {
         });
         map.addOverlay(overlayRef.current);
 
+        // Create area tooltip overlay
+        const areaTooltip = document.createElement('div');
+        areaTooltip.className = 'area-tooltip';
+        areaTooltip.style.cssText = `
+            padding: 6px 12px;
+            background: rgba(30, 41, 59, 0.95);
+            color: #ff6b35;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            border: 1px solid #ff6b35;
+            pointer-events: none;
+            white-space: nowrap;
+        `;
+        areaTooltipRef.current = areaTooltip;
+
+        areaOverlayRef.current = new Overlay({
+            element: areaTooltip,
+            positioning: 'bottom-center',
+            offset: [0, -15]
+        });
+        map.addOverlay(areaOverlayRef.current);
+
         // Click handler
         map.on('click', (evt) => {
+            // Don't handle plot clicks while drawing
+            if (drawInteractionRef.current) return;
+
             const feature = map.forEachFeatureAtPixel(evt.pixel, (f) => f);
             if (feature) {
                 const plotData = feature.get('plotData');
@@ -88,12 +149,12 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot }) => {
                     onPlotSelect(plotData);
                     overlayRef.current.setPosition(evt.coordinate);
                     popupRef.current.innerHTML = `
-            <div style="padding: 8px; background: #1e293b; border-radius: 6px; border: 1px solid #334155;">
-              <strong style="color: #f1f5f9;">${plotData.plot_id}</strong>
-              <br/>
-              <span style="color: #94a3b8; font-size: 12px;">${plotData.industry_name}</span>
-            </div>
-          `;
+                        <div style="padding: 8px; background: #1e293b; border-radius: 6px; border: 1px solid #334155;">
+                            <strong style="color: #f1f5f9;">${plotData.plot_id}</strong>
+                            <br/>
+                            <span style="color: #94a3b8; font-size: 12px;">${plotData.industry_name}</span>
+                        </div>
+                    `;
                 }
             } else {
                 overlayRef.current.setPosition(undefined);
@@ -102,6 +163,7 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot }) => {
 
         // Pointer cursor on hover
         map.on('pointermove', (evt) => {
+            if (drawInteractionRef.current) return;
             const hit = map.hasFeatureAtPixel(evt.pixel);
             map.getTargetElement().style.cursor = hit ? 'pointer' : '';
         });
@@ -160,6 +222,170 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot }) => {
             }
         });
     }, [plots]);
+
+    // Handle drawing mode toggle
+    useEffect(() => {
+        const map = mapInstanceRef.current;
+        if (!map) return;
+
+        if (isDrawing) {
+            // Clear previous drawings
+            drawSourceRef.current.clear();
+            areaOverlayRef.current.setPosition(undefined);
+
+            // Add Draw interaction
+            const drawInteraction = new Draw({
+                source: drawSourceRef.current,
+                type: 'Polygon',
+                style: new Style({
+                    stroke: new Stroke({
+                        color: '#ff6b35',
+                        width: 2,
+                        lineDash: [10, 6]
+                    }),
+                    fill: new Fill({
+                        color: 'rgba(255, 107, 53, 0.15)'
+                    }),
+                    image: new CircleStyle({
+                        radius: 5,
+                        fill: new Fill({ color: '#ff6b35' }),
+                        stroke: new Stroke({ color: '#fff', width: 2 })
+                    })
+                })
+            });
+
+            drawInteraction.on('drawend', (evt) => {
+                const geometry = evt.feature.getGeometry();
+
+                // Calculate area using geodesic measurement
+                const areaSqM = Math.abs(getArea(geometry, { projection: 'EPSG:3857' }));
+
+                // Get coordinates in lon/lat for storage
+                const coords = geometry.getCoordinates()[0].map(coord => {
+                    const lonlat = toLonLat(coord);
+                    return [Math.round(lonlat[0] * 10000000) / 10000000, Math.round(lonlat[1] * 10000000) / 10000000];
+                });
+
+                // Show area tooltip at the centroid
+                const extent = geometry.getExtent();
+                const center = [(extent[0] + extent[2]) / 2, (extent[1] + extent[3]) / 2];
+                areaTooltipRef.current.textContent = `Area: ${areaSqM.toFixed(1)} m²`;
+                areaOverlayRef.current.setPosition(center);
+
+                // Remove draw interaction, add modify
+                map.removeInteraction(drawInteraction);
+                drawInteractionRef.current = null;
+
+                const modifyInteraction = new Modify({
+                    source: drawSourceRef.current,
+                    style: new Style({
+                        image: new CircleStyle({
+                            radius: 6,
+                            fill: new Fill({ color: '#ff6b35' }),
+                            stroke: new Stroke({ color: '#fff', width: 2 })
+                        })
+                    })
+                });
+
+                modifyInteraction.on('modifyend', (modEvt) => {
+                    // Recalculate area after modification
+                    const features = drawSourceRef.current.getFeatures();
+                    if (features.length > 0) {
+                        const modGeom = features[0].getGeometry();
+                        const newArea = Math.abs(getArea(modGeom, { projection: 'EPSG:3857' }));
+                        const newCoords = modGeom.getCoordinates()[0].map(c => {
+                            const ll = toLonLat(c);
+                            return [Math.round(ll[0] * 10000000) / 10000000, Math.round(ll[1] * 10000000) / 10000000];
+                        });
+
+                        const ext = modGeom.getExtent();
+                        const ctr = [(ext[0] + ext[2]) / 2, (ext[1] + ext[3]) / 2];
+                        areaTooltipRef.current.textContent = `Area: ${newArea.toFixed(1)} m²`;
+                        areaOverlayRef.current.setPosition(ctr);
+
+                        if (onEncroachmentDrawn) {
+                            onEncroachmentDrawn(newCoords, newArea);
+                        }
+                    }
+                });
+
+                map.addInteraction(modifyInteraction);
+                modifyInteractionRef.current = modifyInteraction;
+
+                // Callback with data
+                if (onEncroachmentDrawn) {
+                    onEncroachmentDrawn(coords, areaSqM);
+                }
+            });
+
+            map.addInteraction(drawInteraction);
+            drawInteractionRef.current = drawInteraction;
+
+            // Change cursor
+            map.getTargetElement().style.cursor = 'crosshair';
+
+        } else {
+            // Remove interactions
+            if (drawInteractionRef.current) {
+                map.removeInteraction(drawInteractionRef.current);
+                drawInteractionRef.current = null;
+            }
+            if (modifyInteractionRef.current) {
+                map.removeInteraction(modifyInteractionRef.current);
+                modifyInteractionRef.current = null;
+            }
+            // Clear drawn features and tooltip
+            drawSourceRef.current.clear();
+            areaOverlayRef.current.setPosition(undefined);
+
+            map.getTargetElement().style.cursor = '';
+        }
+
+        return () => {
+            if (drawInteractionRef.current) {
+                map.removeInteraction(drawInteractionRef.current);
+                drawInteractionRef.current = null;
+            }
+            if (modifyInteractionRef.current) {
+                map.removeInteraction(modifyInteractionRef.current);
+                modifyInteractionRef.current = null;
+            }
+        };
+    }, [isDrawing, onEncroachmentDrawn]);
+
+    // Render saved encroachment boundary overlay
+    useEffect(() => {
+        if (!drawSourceRef.current) return;
+
+        // Only render if not actively drawing and there is a boundary to show
+        if (!isDrawing && encroachmentBoundary) {
+            drawSourceRef.current.clear();
+            try {
+                const coords = JSON.parse(encroachmentBoundary);
+                if (coords && coords.length > 0) {
+                    const transformedCoords = coords.map(c => fromLonLat(c));
+                    const encFeature = new Feature({
+                        geometry: new Polygon([transformedCoords]),
+                        isEncroachment: true
+                    });
+                    drawSourceRef.current.addFeature(encFeature);
+
+                    // Show area
+                    const geom = encFeature.getGeometry();
+                    const area = Math.abs(getArea(geom, { projection: 'EPSG:3857' }));
+                    const extent = geom.getExtent();
+                    const center = [(extent[0] + extent[2]) / 2, (extent[1] + extent[3]) / 2];
+                    areaTooltipRef.current.textContent = `Encroachment: ${area.toFixed(1)} m²`;
+                    areaOverlayRef.current.setPosition(center);
+                }
+            } catch (e) {
+                console.warn('Error rendering encroachment boundary:', e);
+            }
+        } else if (!isDrawing && !encroachmentBoundary) {
+            drawSourceRef.current.clear();
+            areaOverlayRef.current?.setPosition(undefined);
+        }
+    }, [encroachmentBoundary, isDrawing]);
 
     // Create style for plot features
     const createPlotStyle = (feature) => {
@@ -227,6 +453,14 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot }) => {
 
             {/* Hidden popup element */}
             <div ref={popupRef} style={{ display: 'block' }}></div>
+
+            {/* Drawing mode indicator */}
+            {isDrawing && (
+                <div className="drawing-mode-banner">
+                    <div className="drawing-dot"></div>
+                    <span>Drawing Mode — Click on map to mark encroachment boundary. Double-click to finish.</span>
+                </div>
+            )}
 
             {/* Map Controls */}
             <div className="map-controls">

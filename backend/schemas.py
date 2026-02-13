@@ -95,10 +95,15 @@ class PlotListResponse(BaseModel):
     id: int
     plot_id: str
     industry_name: str
+    industry_type: Optional[str] = None
     industrial_area: str
+    sector: Optional[str] = None
+    coordinates: Optional[str] = None
     status: PlotStatus
     center_lat: float
     center_lng: float
+    allotted_area_sqm: Optional[float] = None
+    actual_used_area_sqm: Optional[float] = None
     drone_verification_required: bool
     
     class Config:
@@ -110,6 +115,7 @@ class ViolationBase(BaseModel):
     description: str
     detected_by: str = "manual"
     affected_area_sqm: Optional[float] = None
+    encroachment_boundary: Optional[str] = None  # JSON [[lng, lat], ...]
 
 class ViolationCreate(ViolationBase):
     plot_id: int
@@ -128,6 +134,7 @@ class ViolationResponse(ViolationBase):
     is_resolved: bool
     resolved_date: Optional[datetime]
     resolution_notes: Optional[str]
+    encroachment_boundary: Optional[str] = None
     
     class Config:
         from_attributes = True
