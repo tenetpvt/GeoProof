@@ -15,7 +15,7 @@ router = APIRouter(
 )
 
 
-def compute_priority_score(plot, violation_count: int, days_since_inspection: int) -> dict:
+def compute_priority_score(plot, violation_count: int, days_since_inspection: int, start_date: datetime, db: Session) -> dict:
     """
     Compute a priority score (0-100) for inspection scheduling.
     Higher = more urgent.
@@ -50,7 +50,7 @@ def compute_priority_score(plot, violation_count: int, days_since_inspection: in
         score += 15
         reasons.append(f"{violation_count} violation(s) on record")
 
-    # 4. Financial compliance (0-25)
+    # 4. Financial compliance (0-15)
     dues_pending = 0
     if not plot.lease_paid:
         dues_pending += 1
@@ -61,7 +61,31 @@ def compute_priority_score(plot, violation_count: int, days_since_inspection: in
     if not plot.other_dues_clear:
         dues_pending += 1
         reasons.append("Other dues pending")
-    score += min(25, dues_pending * 9)
+    score += min(15, dues_pending * 5)
+
+    # 5. Electricity Consumption Anomaly (0-35) - Critical Indicator
+    # Check for sudden drop in consumption (e.g. shutdown)
+    bills = db.query(models.UtilityBill).filter(
+        models.UtilityBill.plot_id == plot.id
+    ).order_by(models.UtilityBill.billing_month.desc()).all()
+
+    if bills and len(bills) >= 6:
+        recent_3 = bills[:3]
+        older = bills[3:]
+        
+        avg_recent = sum(b.consumption_kwh for b in recent_3) / len(recent_3)
+        avg_old = sum(b.consumption_kwh for b in older) / len(older)
+        
+        # If recent consumption is less than 30% of historical average
+        if avg_old > 0 and avg_recent < (avg_old * 0.3):
+            score += 35
+            drop_pct = int(((avg_old - avg_recent) / avg_old) * 100)
+            # Embed details in string for frontend parsing (format: "Reason | Tooltip")
+            reasons.insert(0, f"⚡ Power drop detected (-{drop_pct}%)|Avg: {int(avg_old)} → {int(avg_recent)} kWh")
+        # If consumption is extremely low (household level) for industry
+        elif avg_recent < 200: 
+            score += 20
+            reasons.insert(0, f"⚡ Abnormal low power ({int(avg_recent)} kWh)|Industry avg: >2000 kWh")
 
     # Determine urgency
     if score >= 70:
@@ -74,15 +98,14 @@ def compute_priority_score(plot, violation_count: int, days_since_inspection: in
         urgency = "low"
 
     # Suggest inspection date based on urgency
-    now = datetime.utcnow()
     if urgency == "critical":
-        suggested_date = now + timedelta(days=1)
+        suggested_date = start_date + timedelta(days=1)
     elif urgency == "high":
-        suggested_date = now + timedelta(days=3)
+        suggested_date = start_date + timedelta(days=3)
     elif urgency == "medium":
-        suggested_date = now + timedelta(days=7)
+        suggested_date = start_date + timedelta(days=7)
     else:
-        suggested_date = now + timedelta(days=14)
+        suggested_date = start_date + timedelta(days=14)
 
     return {
         "priority_score": min(100, score),
@@ -125,7 +148,7 @@ async def get_inspection_schedule(
         else:
             days_since = 999  # Never inspected
 
-        priority = compute_priority_score(plot, violation_count, days_since)
+        priority = compute_priority_score(plot, violation_count, days_since, now, db)
 
         if urgency and priority["urgency"] != urgency:
             continue

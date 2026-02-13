@@ -214,3 +214,28 @@ class FieldVerification(Base):
     # Relationship
     dispatch = relationship("DroneDispatch", back_populates="verification")
 
+
+# Utility Bills (CSPDCL Electricity Integration)
+class UtilityBill(Base):
+    __tablename__ = "utility_bills"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    plot_id = Column(Integer, ForeignKey("plots.id"))
+    
+    # Billing period
+    billing_month = Column(DateTime)  # First day of billing month
+    
+    # Consumption
+    consumption_kwh = Column(Float)  # kWh consumed
+    bill_amount = Column(Float)  # Amount in INR
+    
+    # Provider info
+    provider = Column(String(50), default="CSPDCL")
+    consumer_number = Column(String(50), nullable=True)
+    meter_number = Column(String(50), nullable=True)
+    
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relationship
+    plot = relationship("Plot")
+

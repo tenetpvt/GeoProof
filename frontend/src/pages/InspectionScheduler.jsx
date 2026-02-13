@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Sidebar from '../components/Sidebar/Sidebar';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import DroneDispatchModal from '../components/DroneDispatch/DroneDispatchModal';
 
 const InspectionScheduler = () => {
     const { user } = useAuth();
@@ -11,6 +12,18 @@ const InspectionScheduler = () => {
     const [filterArea, setFilterArea] = useState('');
     const [filterUrgency, setFilterUrgency] = useState('');
     const [viewMode, setViewMode] = useState('calendar'); // 'list' or 'calendar'
+
+    // Dispatch Modal State
+    const [selectedPlot, setSelectedPlot] = useState(null);
+    const [isDispatchModalOpen, setIsDispatchModalOpen] = useState(false);
+
+    const handleDispatch = (item) => {
+        setSelectedPlot({
+            ...item,
+            id: item.plot_db_id // Map for modal
+        });
+        setIsDispatchModalOpen(true);
+    };
 
     useEffect(() => {
         fetchSchedule();
@@ -195,6 +208,7 @@ const InspectionScheduler = () => {
                                             <th>Violations</th>
                                             <th>Suggested Date</th>
                                             <th>Reasons</th>
+                                            <th>Action</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -238,13 +252,33 @@ const InspectionScheduler = () => {
                                                     </td>
                                                     <td>
                                                         <div className="reason-tags">
-                                                            {item.reasons.slice(0, 2).map((r, j) => (
-                                                                <span key={j} className="reason-tag">{r}</span>
-                                                            ))}
+                                                            {item.reasons.slice(0, 2).map((r, j) => {
+                                                                const [text, tip] = r.split('|');
+                                                                return (
+                                                                    <span
+                                                                        key={j}
+                                                                        className={`reason-tag ${text.includes('⚡') ? 'electricity' : ''}`}
+                                                                        title={tip || text}
+                                                                    >
+                                                                        {text}
+                                                                    </span>
+                                                                );
+                                                            })}
                                                             {item.reasons.length > 2 && (
                                                                 <span className="reason-tag more">+{item.reasons.length - 2}</span>
                                                             )}
                                                         </div>
+                                                    </td>
+                                                    <td>
+                                                        {item.urgency === 'critical' && (
+                                                            <button
+                                                                className="btn-dispatch-action"
+                                                                onClick={() => handleDispatch(item)}
+                                                                title="Dispatch Drone Survey"
+                                                            >
+                                                                🚀 Dispatch
+                                                            </button>
+                                                        )}
                                                     </td>
                                                 </tr>
                                             );
@@ -301,9 +335,18 @@ const InspectionScheduler = () => {
                                                                 {item.violation_count > 0 && <span className="violation-count sm">{item.violation_count} violations</span>}
                                                             </div>
                                                             <div className="reason-tags sm">
-                                                                {item.reasons.slice(0, 3).map((r, j) => (
-                                                                    <span key={j} className="reason-tag">{r}</span>
-                                                                ))}
+                                                                {item.reasons.slice(0, 3).map((r, j) => {
+                                                                    const [text, tip] = r.split('|');
+                                                                    return (
+                                                                        <span
+                                                                            key={j}
+                                                                            className={`reason-tag ${text.includes('⚡') ? 'electricity' : ''}`}
+                                                                            title={tip || text}
+                                                                        >
+                                                                            {text}
+                                                                        </span>
+                                                                    );
+                                                                })}
                                                             </div>
                                                         </div>
                                                     );
@@ -314,6 +357,12 @@ const InspectionScheduler = () => {
                                 })}
                             </div>
                         )}
+                        <DroneDispatchModal
+                            isOpen={isDispatchModalOpen}
+                            onClose={() => setIsDispatchModalOpen(false)}
+                            plot={selectedPlot}
+                            onDispatched={() => fetchSchedule()}
+                        />
                     </div>
                 </main>
             </div>

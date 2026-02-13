@@ -253,6 +253,67 @@ def seed_database():
         db.commit()
         print(f"✓ Created {alert_count} demo alerts")
 
+        # Seed Utility Bills (CSPDCL electricity simulation)
+        print("\n⚡ Seeding electricity consumption data...")
+        
+        # Industry type -> typical monthly kWh range
+        industry_consumption = {
+            "Steel Manufacturing": (4000, 7000),
+            "Cement Production": (3500, 6000),
+            "Food Processing": (1500, 3000),
+            "Textile Manufacturing": (2000, 4000),
+            "Chemical Production": (3000, 5500),
+            "Electronics Assembly": (1500, 3000),
+            "Auto Components": (2500, 4500),
+            "Pharmaceuticals": (2000, 3500),
+            "Plastics Manufacturing": (2500, 4500),
+            "Paper & Pulp": (3000, 5000),
+            "Engineering Works": (2000, 4000),
+            "Fabrication": (2500, 4500),
+        }
+        
+        # Pick ~8 plots that will show suspicious consumption drops
+        suspicious_plots = random.sample(all_plots, min(8, len(all_plots)))
+        suspicious_ids = {p.id for p in suspicious_plots}
+        
+        bill_count = 0
+        rate_per_kwh = 7.5  # INR per kWh (industrial rate)
+        
+        for plot in all_plots:
+            # Get base consumption for this industry type
+            base_range = industry_consumption.get(plot.industry_type, (2000, 4000))
+            base_kwh = random.uniform(*base_range)
+            consumer_num = f"CSPDCL-{plot.industrial_area[:3].upper()}-{random.randint(100000, 999999)}"
+            meter_num = f"MTR-{random.randint(10000, 99999)}"
+            
+            for month_offset in range(12, 0, -1):
+                billing_month = datetime.now().replace(day=1) - timedelta(days=30 * month_offset)
+                billing_month = billing_month.replace(day=1)
+                
+                # Normal variation: ±15%
+                variation = random.uniform(0.85, 1.15)
+                kwh = base_kwh * variation
+                
+                # Suspicious plots: dramatic drop in last 2-3 months
+                if plot.id in suspicious_ids and month_offset <= random.choice([2, 3]):
+                    kwh = random.uniform(40, 180)  # Household-level consumption
+                
+                bill = models.UtilityBill(
+                    plot_id=plot.id,
+                    billing_month=billing_month,
+                    consumption_kwh=round(kwh, 1),
+                    bill_amount=round(kwh * rate_per_kwh, 2),
+                    provider="CSPDCL",
+                    consumer_number=consumer_num,
+                    meter_number=meter_num,
+                )
+                db.add(bill)
+                bill_count += 1
+        
+        db.commit()
+        print(f"✓ Created {bill_count} utility bill records (12 months × {len(all_plots)} plots)")
+        print(f"  ⚠ {len(suspicious_ids)} plots have suspicious consumption drops")
+
         print("\n" + "="*50)
         print("🎉 Database seeding complete!")
         print("="*50)
