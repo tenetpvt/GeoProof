@@ -4,7 +4,7 @@ from database import engine
 import models
 
 # Import routers
-from routers import auth, plots, violations, alerts, analytics, reports, notifications, drone_dispatch, ai
+from routers import auth, plots, violations, alerts, analytics, reports, notifications, drone_dispatch, ai, inspections
 
 # Create database tables
 models.Base.metadata.create_all(bind=engine)
@@ -38,6 +38,7 @@ app.include_router(reports.router)
 app.include_router(notifications.router)
 app.include_router(drone_dispatch.router)
 app.include_router(ai.router)
+app.include_router(inspections.router)
 
 @app.get("/")
 async def root():

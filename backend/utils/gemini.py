@@ -1,4 +1,6 @@
 import os
+import time
+import json
 from google import genai
 from dotenv import load_dotenv
 
@@ -16,40 +18,75 @@ else:
     client = None
     print("WARNING: GEMINI_API_KEY not found in backend/.env")
 
-# Simple in-memory cache: { "plot_id": { "summary": "...", "timestamp": time.time() } }
-import time
+# Simple in-memory cache
 analysis_cache = {}
 CACHE_DURATION = 3600  # 1 hour
 
-def analyze_plot_risk(plot_data):
+SYSTEM_INSTRUCTION = """You are an AI Compliance Analyst for CSIDC (Chhattisgarh State Industrial Development Corporation).
+You monitor industrial land allotments for violations, encroachments, and financial non-compliance.
+You have access to real-time plot data, violation records, and inspection history.
+Be concise, professional, and data-driven. Use bullet points and bold text for emphasis.
+When citing numbers, always include units. Flag critical issues prominently."""
+
+
+def _build_enriched_context(plot_data, violations=None, verifications=None):
+    """Build a rich context string from plot data + related records."""
+    ctx = f"""**Plot Data:**
+- Plot ID: {plot_data.get('plot_id')}
+- Industry: {plot_data.get('industry_name')} ({plot_data.get('industry_type', 'N/A')})
+- Area: {plot_data.get('industrial_area', 'N/A')}, Sector: {plot_data.get('sector', 'N/A')}
+- Status: {plot_data.get('status')}
+- Allotted Area: {plot_data.get('allotted_area_sqm')} sqm
+- Used Area: {plot_data.get('used_area_sqm', 0)} sqm
+- Utilization: {plot_data.get('utilization_percentage', 0)}%
+- Financial: Lease {'✅ Paid' if plot_data.get('lease_paid') else '❌ Pending'}, Water {'✅ Paid' if plot_data.get('water_charges_paid') else '❌ Pending'}, Other Dues {'✅ Clear' if plot_data.get('other_dues_clear') else '❌ Pending'}
+- Last Inspection: {plot_data.get('last_inspection_date') or 'Never'}
+- Allotment Date: {plot_data.get('allotment_date', 'N/A')}"""
+
+    if violations:
+        ctx += f"\n\n**Violation History ({len(violations)} records):**"
+        for v in violations[:5]:
+            ctx += f"\n- [{v.get('violation_type', 'unknown').upper()}] {v.get('description', 'No description')} | Severity: {v.get('severity', 'N/A')} | Status: {v.get('resolution_status', 'unresolved')} | Affected Area: {v.get('affected_area_sqm', 0)} sqm | Date: {v.get('detected_date', 'N/A')}"
+    else:
+        ctx += "\n\n**Violation History:** No violations on record."
+
+    if verifications:
+        ctx += f"\n\n**Field Verifications ({len(verifications)} records):**"
+        for fv in verifications[:3]:
+            ctx += f"\n- Verdict: {fv.get('verdict', 'N/A')} | Date: {fv.get('scheduled_date', 'N/A')} | Findings: {fv.get('findings', 'None')}"
+    
+    return ctx
+
+
+def analyze_plot_risk(plot_data, violations=None, verifications=None):
     """
-    Generates a 2-sentence executive summary of the plot's risk status.
-    Implements caching to prevent 429 quota exhaustion.
+    Generates a concise executive summary of the plot's risk status
+    with enriched context from violations and verifications.
     """
     plot_id = plot_data.get('plot_id')
     
-    # Check cache
-    if plot_id in analysis_cache:
-        cached_item = analysis_cache[plot_id]
+    # Build cache key that includes violation count for freshness
+    v_count = len(violations) if violations else 0
+    cache_key = f"{plot_id}_v{v_count}"
+    
+    if cache_key in analysis_cache:
+        cached_item = analysis_cache[cache_key]
         if time.time() - cached_item['timestamp'] < CACHE_DURATION:
-            print(f"DEBUG: Returning cached AI summary for {plot_id}")
             return cached_item['summary']
 
     if not client:
         return "AI Analysis Unavailable: API Key missing or invalid."
     
-    prompt = f"""
-    Act as a senior industrial land auditor. Analyze the following plot data and provide a strictly 2-sentence executive summary highlighting the key risks or confirming compliance.
+    context = _build_enriched_context(plot_data, violations, verifications)
     
-    Data:
-    - Plot ID: {plot_id}
-    - Status: {plot_data.get('status')}
-    - Utilization: {plot_data.get('utilization_percentage')}% (Allotted: {plot_data.get('allotted_area_sqm')} sqm, Used: {plot_data.get('used_area_sqm')} sqm)
-    - Dues: Lease Paid: {plot_data.get('lease_paid')}, Water: {plot_data.get('water_charges_paid')}, Other: {plot_data.get('other_dues_clear')}
-    - Last Inspection: {plot_data.get('last_inspection_date')}
-    
-    Summary:
-    """
+    prompt = f"""{SYSTEM_INSTRUCTION}
+
+Analyze the following plot and provide a 2-3 sentence executive summary.
+Highlight the most critical risk or confirm compliance. If violations exist, mention them.
+
+{context}
+
+Executive Summary:"""
     
     try:
         response = client.models.generate_content(
@@ -57,40 +94,148 @@ def analyze_plot_risk(plot_data):
             contents=prompt
         )
         summary = response.text
-        
-        # Save to cache
-        analysis_cache[plot_id] = {
-            "summary": summary,
-            "timestamp": time.time()
-        }
+        analysis_cache[cache_key] = {"summary": summary, "timestamp": time.time()}
         return summary
     except Exception as e:
         return f"AI Analysis Failed: {str(e)}"
 
+
+def detect_anomalies(plot_data, violations=None, area_stats=None):
+    """
+    AI-powered anomaly detection: flags unusual patterns in plot data.
+    Returns structured JSON with anomaly findings.
+    """
+    if not client:
+        return {"anomalies": [], "error": "AI unavailable"}
+
+    context = _build_enriched_context(plot_data, violations)
+    
+    area_context = ""
+    if area_stats:
+        area_context = f"""
+**Area-Wide Statistics:**
+- Average utilization in this area: {area_stats.get('avg_utilization', 0):.1f}%
+- Total plots in area: {area_stats.get('total_plots', 0)}
+- Violation rate in area: {area_stats.get('violation_rate', 0):.1f}%
+- Average days since last inspection (area): {area_stats.get('avg_days_since_inspection', 0)}"""
+
+    prompt = f"""{SYSTEM_INSTRUCTION}
+
+Analyze the following plot data and detect anomalies or suspicious patterns.
+
+{context}
+{area_context}
+
+Return your analysis as valid JSON with this exact structure:
+{{
+    "anomalies": [
+        {{
+            "type": "area_mismatch|financial|inspection_overdue|encroachment|utilization",
+            "severity": "critical|high|medium|low",
+            "title": "Short title",
+            "description": "1-2 sentence explanation"
+        }}
+    ],
+    "risk_score": 1-10,
+    "overall_assessment": "1 sentence summary"
+}}
+
+Rules:
+- Flag area utilization significantly above/below area average
+- Flag if no inspection in >90 days
+- Flag if financial dues are unpaid
+- Flag any boundary violations or encroachments
+- Be specific with numbers
+- Return ONLY valid JSON, no markdown code blocks"""
+
+    try:
+        response = client.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=prompt
+        )
+        text = response.text.strip()
+        # Clean potential markdown wrapper
+        if text.startswith("```"):
+            text = text.split("\n", 1)[1] if "\n" in text else text
+            text = text.rsplit("```", 1)[0]
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return {"anomalies": [{"type": "error", "severity": "low", "title": "Parse Error", "description": "Could not parse AI response"}], "risk_score": 5, "overall_assessment": response.text[:200] if response else "No response"}
+    except Exception as e:
+        return {"anomalies": [], "error": str(e)}
+
+
+def generate_recommendations(plot_data, violations=None, verifications=None):
+    """
+    AI generates prioritized action recommendations for a plot.
+    """
+    if not client:
+        return {"recommendations": [], "error": "AI unavailable"}
+
+    context = _build_enriched_context(plot_data, violations, verifications)
+
+    prompt = f"""{SYSTEM_INSTRUCTION}
+
+Based on the following plot data, generate 3-5 prioritized action recommendations.
+
+{context}
+
+Return valid JSON with this exact structure:
+{{
+    "recommendations": [
+        {{
+            "priority": 1,
+            "action": "Short action title",
+            "description": "1-2 sentence explanation",
+            "category": "enforcement|inspection|financial|monitoring",
+            "urgency": "immediate|this_week|this_month|routine"
+        }}
+    ]
+}}
+
+Rules:
+- Order by priority (1 = highest)
+- Be specific and actionable
+- Reference actual data values
+- Return ONLY valid JSON, no markdown code blocks"""
+
+    try:
+        response = client.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=prompt
+        )
+        text = response.text.strip()
+        if text.startswith("```"):
+            text = text.split("\n", 1)[1] if "\n" in text else text
+            text = text.rsplit("```", 1)[0]
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return {"recommendations": [{"priority": 1, "action": "Review Manually", "description": response.text[:200] if response else "AI response could not be parsed", "category": "monitoring", "urgency": "routine"}]}
+    except Exception as e:
+        return {"recommendations": [], "error": str(e)}
+
+
 def draft_legal_notice(plot_data):
-    """
-    Generates a formal legal notice based on violations.
-    """
+    """Generates a formal legal notice based on violations."""
     if not client:
         return "AI Draft Unavailable: API Key missing or invalid."
 
-    prompt = f"""
-    Act as a legal officer for CSIDC (Chhattisgarh State Industrial Development Corporation). 
-    Draft a formal "Show Cause Notice" for the following industrial plot.
-    
-    Plot Details:
-    - ID: {plot_data.get('plot_id')}
-    - Industry: {plot_data.get('industry_name')}
-    - Violation Type: {plot_data.get('status')}
-    - Utilization: {plot_data.get('utilization_percentage')}%
-    - Outstanding Dues: { 'Yes' if not plot_data.get('lease_paid') or not plot_data.get('water_charges_paid') else 'None' }
-    
-    Requirements:
-    - Professional, legal tone.
-    - Cite "Clause 14 of Industrial Land Allotment Act".
-    - Demand explanation within 15 days.
-    - Format with placeholders for Date and Ref No.
-    """
+    prompt = f"""{SYSTEM_INSTRUCTION}
+
+Draft a formal "Show Cause Notice" for the following industrial plot.
+
+Plot Details:
+- ID: {plot_data.get('plot_id')}
+- Industry: {plot_data.get('industry_name')}
+- Violation Type: {plot_data.get('status')}
+- Utilization: {plot_data.get('utilization_percentage')}%
+- Outstanding Dues: { 'Yes' if not plot_data.get('lease_paid') or not plot_data.get('water_charges_paid') else 'None' }
+
+Requirements:
+- Professional, legal tone
+- Cite "Clause 14 of Industrial Land Allotment Act"
+- Demand explanation within 15 days
+- Format with placeholders for Date and Ref No."""
     
     try:
         response = client.models.generate_content(
@@ -101,37 +246,58 @@ def draft_legal_notice(plot_data):
     except Exception as e:
         return f"AI Draft Failed: {str(e)}"
 
-def chat_with_data(history, query, plot_context):
+
+def chat_with_data(history, query, plot_context, violations=None):
     """
-    Handles conversational queries about the plot.
+    Multi-turn chat with enriched plot context.
+    Uses conversation history for continuity.
     """
     if not client:
         return "AI Chat Unavailable: API Key missing or invalid."
-        
-    context_str = str(plot_context)
     
-    prompt = f"""
-    You are an AI Analyst for an Industrial Land Monitoring Dashboard. You have access to the following plot data:
-    {context_str}
+    # Build enriched context
+    if isinstance(plot_context, dict):
+        context_str = _build_enriched_context(plot_context, violations)
+    else:
+        context_str = str(plot_context)
     
-    User Query: {query}
+    # Build multi-turn contents
+    contents = []
     
-    Answer concisely and professionally based ONLY on the data provided. If the answer isn't in the data, say so.
-    """
+    # System context as first message
+    contents.append(f"""{SYSTEM_INSTRUCTION}
+
+You have access to the following data:
+
+{context_str}
+
+Answer questions based on this data. Be concise, use bullet points for lists, and **bold** key values.
+If asked about something not in the data, say so clearly. Suggest relevant follow-up questions when appropriate.""")
+    
+    # Add conversation history
+    for msg in history[-6:]:  # Keep last 6 messages for context window
+        role = msg.get('role', 'user')
+        content = msg.get('content', '')
+        if role == 'ai':
+            contents.append(f"Assistant: {content}")
+        else:
+            contents.append(f"User: {content}")
+    
+    # Add current query
+    contents.append(f"User: {query}")
     
     try:
         response = client.models.generate_content(
             model='gemini-2.5-flash',
-            contents=prompt
+            contents="\n\n".join(contents)
         )
         return response.text
     except Exception as e:
         return f"AI Chat Failed: {str(e)}"
 
+
 def extract_deed_data(file_bytes, mime_type):
-    """
-    Extracts structured data from a lease deed image/PDF using Gemini Vision.
-    """
+    """Extracts structured data from a lease deed image/PDF using Gemini Vision."""
     if not client:
         return {"error": "AI API Key missing"}
 
@@ -153,13 +319,6 @@ def extract_deed_data(file_bytes, mime_type):
     """
     
     try:
-        # Create the content part for the file
-        # The new SDK supports bytes directly in some methods or requires wrapping.
-        # Let's check the google-genai SDK usage. 
-        # Usually it is types.Part.from_bytes(data, mime_type) if using the low level or just a list of parts.
-        # For simplicity with the client.models.generate_content, we can pass the bytes object if it's an image.
-        
-        # We need to construct the content properly for multimedia
         response = client.models.generate_content(
             model='gemini-2.5-flash',
             contents=[
