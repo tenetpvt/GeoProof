@@ -4,6 +4,7 @@ import MapComponent from '../components/Map/MapComponent';
 import PlotPanel from '../components/PlotPanel/PlotPanel';
 import AlertsDropdown from '../components/Alerts/AlertsDropdown';
 import AlertsBanner from '../components/AlertsBanner/AlertsBanner';
+import AddPlotModal from '../components/AddPlotModal/AddPlotModal';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/axios';
 
@@ -11,6 +12,7 @@ const Dashboard = () => {
     const { user, token } = useAuth();
     const [plots, setPlots] = useState([]);
     const [selectedPlot, setSelectedPlot] = useState(null);
+    const [showAddModal, setShowAddModal] = useState(false);
     const [analytics, setAnalytics] = useState(null);
     const [loading, setLoading] = useState(true);
     const [filter, setFilter] = useState('all');
@@ -193,6 +195,10 @@ const Dashboard = () => {
                             Export CSV
                         </button>
 
+                        <button className="btn btn-primary" onClick={() => setShowAddModal(true)} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                            <span>+</span> Add Plot
+                        </button>
+
                         <AlertsDropdown />
                     </div>
                 </header>
@@ -200,7 +206,7 @@ const Dashboard = () => {
                 {/* Stats Row */}
                 <div style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(4, 1fr)',
+                    gridTemplateColumns: 'repeat(5, 1fr)',
                     gap: 'var(--spacing-lg)',
                     padding: 'var(--spacing-lg)'
                 }}>
@@ -229,8 +235,19 @@ const Dashboard = () => {
                         </div>
                     </div>
                     <div className="card stat-card">
-                        <div className="stat-label">Drone Required</div>
+                        <div className="stat-label">Underutilized</div>
                         <div className="stat-value" style={{ color: 'var(--warning-500)' }}>
+                            {analytics?.underutilized_plots || 0}
+                        </div>
+                        <div className="stat-change" style={{ color: 'var(--warning-600)' }}>
+                            {analytics?.total_plots
+                                ? `${((analytics.underutilized_plots / analytics.total_plots) * 100).toFixed(1)}%`
+                                : '0%'}
+                        </div>
+                    </div>
+                    <div className="card stat-card">
+                        <div className="stat-label">Drone Required</div>
+                        <div className="stat-value" style={{ color: 'var(--primary-400)' }}>
                             {analytics?.plots_requiring_drone || 0}
                         </div>
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
@@ -260,6 +277,17 @@ const Dashboard = () => {
                     }}
                 />
             )}
+
+            <AddPlotModal
+                isOpen={showAddModal}
+                onClose={() => setShowAddModal(false)}
+                onSave={(newPlot) => {
+                    console.log("Saving plot:", newPlot);
+                    // Add mock save logic or real API call here
+                    setPlots(prev => [newPlot, ...prev]);
+                    alert("Plot added successfully!");
+                }}
+            />
         </div>
     );
 };

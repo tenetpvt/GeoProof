@@ -135,7 +135,18 @@ const PlotPanel = ({ plot, onClose, onUpdate }) => {
                     <>
                         {/* Industry Info */}
                         <div className="plot-section">
-                            <div className="plot-section-title">Industry Details</div>
+                            <div className="plot-section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                Industry Details
+                                {canEdit && (
+                                    <button
+                                        className="btn btn-sm btn-secondary"
+                                        style={{ fontSize: '0.75rem', padding: '4px 8px' }}
+                                        onClick={() => alert("This functionality opens the upload modal for this plot.")}
+                                    >
+                                        📄 Auto-Fill
+                                    </button>
+                                )}
+                            </div>
                             <div className="plot-detail-row">
                                 <span className="plot-detail-label">Name</span>
                                 <span className="plot-detail-value">{plot.industry_name}</span>

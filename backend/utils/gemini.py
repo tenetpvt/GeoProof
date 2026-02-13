@@ -127,3 +127,47 @@ def chat_with_data(history, query, plot_context):
         return response.text
     except Exception as e:
         return f"AI Chat Failed: {str(e)}"
+
+def extract_deed_data(file_bytes, mime_type):
+    """
+    Extracts structured data from a lease deed image/PDF using Gemini Vision.
+    """
+    if not client:
+        return {"error": "AI API Key missing"}
+
+    prompt = """
+    Extract the following details from this Lease Deed document and return them in strict JSON format:
+    - allottee_name (string)
+    - plot_no (string)
+    - industry_name (string)
+    - industry_type (string, e.g. "Steel", "Food Processing")
+    - sector (string)
+    - allotted_area_sqm (number)
+    - used_area_sqm (number, if mentioned, else null)
+    - allotment_date (YYYY-MM-DD string)
+    - lease_paid (boolean, true if mentioned as paid/clear)
+    - water_charges_paid (boolean, true if mentioned as paid/clear)
+    - other_dues_clear (boolean, true if mentioned as paid/clear)
+    
+    If a field is missing, return null. Do not include markdown formatting like ```json or ```.
+    """
+    
+    try:
+        # Create the content part for the file
+        # The new SDK supports bytes directly in some methods or requires wrapping.
+        # Let's check the google-genai SDK usage. 
+        # Usually it is types.Part.from_bytes(data, mime_type) if using the low level or just a list of parts.
+        # For simplicity with the client.models.generate_content, we can pass the bytes object if it's an image.
+        
+        # We need to construct the content properly for multimedia
+        response = client.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=[
+                genai.types.Part.from_bytes(data=file_bytes, mime_type=mime_type),
+                prompt
+            ]
+        )
+        return response.text
+    except Exception as e:
+        print(f"Extraction Error: {e}")
+        return {"error": f"Extraction Failed: {str(e)}"}

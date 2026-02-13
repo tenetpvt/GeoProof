@@ -49,3 +49,15 @@ async def chat(request: ChatRequest):
     """
     result = chat_with_data(request.history, request.query, request.context)
     return {"response": result}
+
+from fastapi import UploadFile, File
+from utils.gemini import extract_deed_data
+
+@router.post("/extract-deed")
+async def extract_deed(file: UploadFile = File(...)):
+    """
+    Extract data from an uploaded lease deed image/PDF.
+    """
+    content = await file.read()
+    result = extract_deed_data(content, file.content_type)
+    return {"extracted_data": result}
