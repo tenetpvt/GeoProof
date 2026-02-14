@@ -3875,6 +3875,7 @@ a:hover {
   font-size: 0.78rem;
   color: var(--text-muted);
 }
+
 .reason-tag.electricity {
   background: rgba(245, 158, 11, 0.15);
   color: #d97706;
@@ -3894,8 +3895,84 @@ a:hover {
   transition: all 0.2s;
   box-shadow: 0 2px 4px rgba(239, 68, 68, 0.3);
 }
+
 .btn-dispatch-action:hover {
   transform: translateY(-1px);
   box-shadow: 0 4px 8px rgba(239, 68, 68, 0.4);
 }
 
+
+
+
+/* Light Theme Overrides */
+[data-theme="light"] {
+  /* Backgrounds: Surface is White, BG is Light Gray */
+  --bg-primary: #f1f5f9;
+  /* Main Background - Off-White/Gray */
+  --bg-secondary: #ffffff;
+  /* Sidebar/Panels - Pure White */
+  --bg-tertiary: #f8fafc;
+  /* Hover/Inputs - Very Light Gray */
+  --surface: #ffffff;
+  /* Cards/Modals - Pure White */
+  --surface-hover: #f1f5f9;
+
+  /* Text: High Contrast Slate */
+  --text-primary: #0f172a;
+  /* Slate 900 - Dark Blue-Black */
+  --text-secondary: #475569;
+  /* Slate 600 - Medium Gray */
+  --text-muted: #64748b;
+  /* Slate 500 - Light Gray */
+
+  /* Borders: Distinct Gray */
+  --border-color: #e2e8f0;
+  /* Slate 200 */
+  --border-light: #cbd5e1;
+  /* Slate 300 */
+
+  /* Shadows: Soft but define depth */
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.05);
+  --shadow-glow: 0 0 15px rgba(37, 99, 235, 0.15);
+  /* Softer glow */
+}
+
+/* Map Component Specific Light Mode Fixes */
+[data-theme="light"] .map-container {
+  background: #e2e8f0;
+  /* Map BG if tiles load slow */
+}
+
+[data-theme="light"] .map-legend,
+[data-theme="light"] .map-controls .map-layer-toggle {
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(4px);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-md);
+}
+
+[data-theme="light"] .legend-title {
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-color);
+}
+
+[data-theme="light"] .drawing-mode-banner {
+  background: #ffffff;
+  color: var(--text-primary);
+  border: 1px solid var(--primary-500);
+}
+
+/* Sidebar Active Items */
+[data-theme="light"] .nav-item.active {
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--primary-600);
+  border-right: 3px solid var(--primary-600);
+}
+
+[data-theme="light"] .nav-item:hover:not(.active) {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}

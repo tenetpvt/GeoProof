@@ -215,6 +215,24 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
                             isPolygon: true
                         });
                         vectorSourceRef.current.addFeature(polygonFeature);
+
+                        // Add Encroachment Overlay if exists
+                        if (plot.encroachment_coordinates) {
+                            try {
+                                const encCoords = JSON.parse(plot.encroachment_coordinates);
+                                if (encCoords && encCoords.length > 0) {
+                                    const trEncCoords = encCoords.map(c => fromLonLat(c));
+                                    const encFeature = new Feature({
+                                        geometry: new Polygon([trEncCoords]),
+                                        plotData: plot,
+                                        isEncroachmentOverlay: true
+                                    });
+                                    vectorSourceRef.current.addFeature(encFeature);
+                                }
+                            } catch (e) {
+                                console.warn("Error parsing encroachment:", e);
+                            }
+                        }
                     }
                 }
             } catch (e) {
@@ -389,6 +407,27 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
 
     // Create style for plot features
     const createPlotStyle = (feature) => {
+        if (feature.get('isEncroachmentOverlay')) {
+            return new Style({
+                stroke: new Stroke({
+                    color: '#ef4444', // Red-500
+                    width: 2,
+                    lineDash: [5, 5]
+                }),
+                fill: new Fill({
+                    color: 'rgba(239, 68, 68, 0.15)' // Red tint
+                }),
+                text: new Text({
+                    text: '⚠️ Encroachment (AI)',
+                    font: 'bold 10px sans-serif',
+                    fill: new Fill({ color: '#ef4444' }),
+                    stroke: new Stroke({ color: '#ffffff', width: 3 }),
+                    overflow: true,
+                    offsetY: -10
+                })
+            });
+        }
+
         const plotData = feature.get('plotData');
         const isPolygon = feature.get('isPolygon');
         const status = plotData?.status || 'compliant';

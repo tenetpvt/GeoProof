@@ -1,0 +1,36 @@
+/* Light Theme Overrides */
+[data-theme="light"] {
+    /* Backgrounds */
+    --bg-primary: #f8fafc;
+    /* Page background - Light Gray/White */
+    --bg-secondary: #ffffff;
+    /* Sidebar/Panels - White */
+    --bg-tertiary: #f1f5f9;
+    /* Hover states/Inputs - Light Gray */
+    --surface: #ffffff;
+    /* Cards/Modals - White */
+    --surface-hover: #f8fafc;
+
+    /* Text */
+    --text-primary: #0f172a;
+    /* Main text - Dark Blue/Black */
+    --text-secondary: #475569;
+    /* Secondary text - Slate Gray */
+    --text-muted: #94a3b8;
+    /* Muted text - Lighter Gray */
+
+    /* Borders */
+    --border-color: #e2e8f0;
+    --border-light: #cbd5e1;
+
+    /* Primary Colors (Adjust for contrast if needed on white) */
+    --primary-500: #2563eb;
+    /* Keep blue, maybe slightly darker for contrast */
+    --primary-600: #1d4ed8;
+
+    /* Shadows - softer */
+    --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+    --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+    --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.05);
+    --shadow-glow: 0 0 15px rgba(37, 99, 235, 0.2);
+}

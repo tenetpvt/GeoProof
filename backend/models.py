@@ -53,6 +53,7 @@ class Plot(Base):
     
     # Coordinates (GeoJSON polygon stored as text for simplicity)
     coordinates = Column(Text)  # JSON array of [lng, lat] pairs
+    encroachment_coordinates = Column(Text, nullable=True)  # AI-detected boundary
     center_lat = Column(Float)
     center_lng = Column(Float)
     

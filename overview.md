@@ -2,7 +2,29 @@
 
 ## 🎯 What We've Built
 
-A comprehensive **web-based monitoring system** for CSIDC (Chhattisgarh State Industrial Development Corporation) to automate compliance monitoring of industrial land allotments.
+A comprehensive **web-based monitoring system** for CSIDC (Chhattisgarh State Industrial Development Corporation) that automates compliance monitoring of industrial land allotments using Satellite Imagery, AI Analysis, and Drone Verification.
+
+---
+
+## 🚀 Key Modules
+
+### 1. Interactive Geospatial Dashboard
+*   **Dynamic Map**: OpenLayers integration with dual-layer support (Standard Map / Satellite Imagery).
+*   **Smart Clustering**: Visualizes industrial areas like Siltara, Urla, and the newly added **Raipur Bypass** cluster.
+*   **Boundary Visualization**: Auto-generated dashed gray boundaries for industrial zones.
+*   **Encroachment Detection**: AI-powered **Red Dashed Overlays** highlighting unauthorized land usage on violation plots (25% scale simulation).
+
+### 2. AI Analyst Integration
+*   **Automated Insights**: Generates compliance reports and risk assessments for selected plots.
+*   **Satellite Analysis**: Compares historical vs current imagery to detect changes (simulated).
+
+### 3. Drone Dispatch System
+*   **Mission Planning**: Interactive modal to plan drone flights for verification.
+*   **Flight Path Simulation**: Visualizes drone coverage area and waypoints.
+
+### 4. Advanced UI/UX
+*   **Theme System**: Fully integrated Light/Dark mode toggle with persistent preferences.
+*   **Responsive Design**: Modern dashboard layout with sidebar navigation and real-time statistics.
 
 ---
 
@@ -12,28 +34,26 @@ A comprehensive **web-based monitoring system** for CSIDC (Chhattisgarh State In
 
 | Feature | Status |
 |---------|--------|
-| User Authentication (JWT) | ✅ Complete |
-| Role-based Access Control (Admin/Analyst/Viewer) | ✅ Complete |
-| Plot Management API | ✅ Complete |
-| Violation Detection & Tracking API | ✅ Complete |
-| Alerts & Notifications API | ✅ Complete |
-| Analytics Summary API | ✅ Complete |
+| User Authentication (JWT + Role Based) | ✅ Complete |
+| Plot Management API (CRUD) | ✅ Complete |
+| Violation Detection Logic | ✅ Complete |
+| Alerts & Notifications System | ✅ Complete |
+| Analytics Aggregation | ✅ Complete |
 | PDF Report Generation | ✅ Complete |
-| SQLite Database with Mock Data | ✅ Complete |
+| Database Seeding (Mock Data v3) | ✅ Complete |
 
 ### Frontend (React + Vite + OpenLayers)
 
 | Feature | Status |
 |---------|--------|
-| Login Page with Demo Credentials | ✅ Complete |
-| Interactive Map with OSM/Satellite Toggle | ✅ Complete |
-| Color-coded Plot Markers (Compliant/Violation/Underutilized) | ✅ Complete |
-| Dashboard with Real-time Statistics | ✅ Complete |
-| Plot Details Panel (Click to View) | ✅ Complete |
-| Alerts Notification Dropdown | ✅ Complete |
-| Analytics Page with Cost Savings | ✅ Complete |
-| Reports Page with PDF Export | ✅ Complete |
-| Responsive Dark Theme UI | ✅ Complete |
+| **Authentication Flow (Login/Protect Routes)** | ✅ Complete |
+| **Interactive Map with Custom Overlays** | ✅ Complete |
+| **Encroachment Visualization (AI Layer)** | ✅ Complete |
+| **Industrial Area Boundary Layer** | ✅ Complete |
+| **Drone Dispatch Interface** | ✅ Complete |
+| **AI Analyst Side Panel** | ✅ Complete |
+| **Light/Dark Mode Theme Toggle** | ✅ Complete |
+| **Analytics & Reports Pages** | ✅ Complete |
 
 ---
 
@@ -43,59 +63,43 @@ A comprehensive **web-based monitoring system** for CSIDC (Chhattisgarh State In
 IITR_HACKATHON_PROTOTYPE/
 ├── backend/
 │   ├── main.py              # FastAPI app entry
-│   ├── models.py            # SQLAlchemy models
-│   ├── schemas.py           # Pydantic schemas
-│   ├── auth.py              # JWT authentication
-│   ├── database.py          # DB connection
-│   ├── seed_data.py         # Mock data generator
+│   ├── models.py            # SQLAlchemy models (Plot, User, Violation)
+│   ├── schemas.py           # Pydantic schemas (Requests/Responses)
+│   ├── seed_data.py         # Advanced mock data generator
 │   └── routers/             # API endpoints
-│       ├── auth.py
-│       ├── plots.py
-│       ├── violations.py
-│       ├── alerts.py
-│       ├── analytics.py
-│       └── reports.py
 │
 ├── frontend/
 │   ├── src/
+│   │   ├── components/      
+│   │   │   ├── Map/         # MapComponent (OpenLayers logic)
+│   │   │   ├── AIAnalyst/   # AI Analysis Interface
+│   │   │   ├── DroneDispatch/ # Drone Mission Modal
+│   │   │   └── Sidebar/     # Navigation & Theme Toggle
 │   │   ├── pages/           # Dashboard, Analytics, Reports
-│   │   ├── components/      # Map, Sidebar, PlotPanel, Alerts
-│   │   ├── context/         # AuthContext
-│   │   ├── api/             # Axios configuration
-│   │   └── index.css        # Design system
+│   │   ├── context/         # AuthContext, ThemeContext
+│   │   └── index.css        # Global Styles & Theme Variables
 │   └── package.json
-│
-└── README.md
 ```
 
 ---
 
-## 🔧 Tech Stack
 
-- **Backend**: Python 3.10+, FastAPI, SQLAlchemy, SQLite, JWT
-- **Frontend**: React 18, Vite, OpenLayers, Axios
-- **Styling**: Custom CSS with dark theme design tokens
-- **Maps**: OpenLayers with OpenStreetMap + ESRI Satellite tiles (FREE, no API key)
 
----
-
-## 📊 Current Data
+## 📊 Current Data (Mock)
 
 | Metric | Value |
 |--------|-------|
-| Total Industrial Plots | 161 |
-| Compliant Plots | 104 (64.6%) |
-| Violation Plots | 35 |
-| Underutilized Plots | 22 |
-| Drone Verification Required | 47 |
-| Industrial Areas Covered | 10 (Chhattisgarh) |
+| Total Industrial Plots | ~60-70 |
+| Violation Plots | ~15 (With Encroachment Data) |
+| Industrial Areas | Siltara, Urla, Borai, Rawabhata, **Raipur Bypass** |
+| Database Version | `csidc_monitoring_v3.db` |
 
 ---
 
 ## 👥 Demo Users
 
-| Role | Username | Password |
-|------|----------|----------|
-| Admin | admin | admin123 |
-| Analyst | analyst | analyst123 |
-| Viewer | viewer | viewer123 |
+| Role | Username | Password | Access Level |
+|------|----------|----------|--------------|
+| **Admin** | `admin` | `admin123` | Full Access (Create/Delete) |
+| **Analyst** | `analyst` | `analyst123` | View + Flag Violations |
+| **Viewer** | `viewer` | `viewer123` | Read Only |

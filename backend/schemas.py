@@ -59,6 +59,7 @@ class PlotBase(BaseModel):
     industrial_area: str
     sector: str
     coordinates: str  # JSON string of polygon coordinates
+    encroachment_coordinates: Optional[str] = None
     center_lat: float
     center_lng: float
     allotted_area_sqm: float
@@ -99,6 +100,7 @@ class PlotListResponse(BaseModel):
     industrial_area: str
     sector: Optional[str] = None
     coordinates: Optional[str] = None
+    encroachment_coordinates: Optional[str] = None
     status: PlotStatus
     center_lat: float
     center_lng: float

@@ -27,6 +27,10 @@ INDUSTRIAL_AREAS = {
     "Rawabhata": {
         "center": [81.6823, 21.3456],
         "sectors": ["Sector-1", "Sector-2"]
+    },
+    "Raipur Bypass": {
+        "center": [81.7206, 21.2879],
+        "sectors": ["Vidhan Sabha Road"]
     }
 }
 
@@ -81,11 +85,46 @@ def generate_polygon_coords(center_lat, center_lng, area_sqm):
 
     # Close the polygon
     coords.append(coords[0])
+    # Close the polygon
+    coords.append(coords[0])
     return json.dumps(coords)
+
+
+def generate_encroachment_coords(original_coords_json):
+    """
+    Generate an 'AI Detected' encroachment polygon that is slightly larger
+    than the original polygon (simulating boundary violation).
+    """
+    try:
+        coords = json.loads(original_coords_json)
+        # Calculate centroid
+        sum_lng = sum(c[0] for c in coords[:-1])
+        sum_lat = sum(c[1] for c in coords[:-1])
+        n = len(coords) - 1
+        center_updated_lng = sum_lng / n
+        center_updated_lat = sum_lat / n 
+
+        center_updated_lat = sum_lat / n 
+
+        # Scale vertices from centroid by 1.25 (25% encroachment) for better visibility
+        encroachment_coords = []
+        for lng, lat in coords:
+            # Vector from center
+            vlng = lng - center_updated_lng
+            vlat = lat - center_updated_lat
+            # Scale
+            nlng = center_updated_lng + vlng * 1.25
+            nlat = center_updated_lat + vlat * 1.25
+            encroachment_coords.append([round(nlng, 7), round(nlat, 7)])
+            
+        return json.dumps(encroachment_coords)
+    except:
+        return None
 
 
 def seed_database():
     """Seed database with demo data (Raipur area only, ≤60 plots)"""
+    models.Base.metadata.create_all(bind=engine)
     db = SessionLocal()
 
     try:
@@ -175,13 +214,23 @@ def seed_database():
                         (status == models.PlotStatus.UNDERUTILIZED and random.random() > 0.5)
                     )
 
+                    # Generate encroachment if violation
+                    encroachment_data = None
+                    coords_json = generate_polygon_coords(plot_lat, plot_lng, allotted_area)
+                    
+                    if status == models.PlotStatus.VIOLATION:
+                         # Always generate encroachment for VIOLATION plots to ensure visibility
+                         encroachment_data = generate_encroachment_coords(coords_json)
+
+
                     plot = models.Plot(
                         plot_id=f"{area_name[:3].upper()}-{sector}-{str(i+1).zfill(3)}",
                         industry_name=random.choice(INDUSTRY_NAMES),
                         industry_type=random.choice(INDUSTRY_TYPES),
                         industrial_area=area_name,
                         sector=sector,
-                        coordinates=generate_polygon_coords(plot_lat, plot_lng, allotted_area),
+                        coordinates=coords_json,
+                        encroachment_coordinates=encroachment_data,
                         center_lat=plot_lat,
                         center_lng=plot_lng,
                         allotted_area_sqm=round(allotted_area, 2),
