@@ -95,6 +95,10 @@
   --transition-fast: 150ms ease;
   --transition-base: 200ms ease;
   --transition-slow: 300ms ease;
+  /* Glassmorphism */
+  --glass-bg: rgba(30, 41, 59, 0.85);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-text: rgba(255, 255, 255, 0.9);
 }
 
 /* Reset & Base */
@@ -441,21 +445,28 @@ a:hover {
 }
 
 .map-layer-toggle {
-  background: var(--surface);
-  border: 1px solid var(--border-color);
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
   padding: var(--spacing-sm) var(--spacing-md);
   box-shadow: var(--shadow-lg);
 }
+
+.map-zoom-controls button:hover {
+  background: var(--surface-hover) !important;
+}
+
 
 /* Legend */
 .map-legend {
   position: absolute;
   bottom: var(--spacing-md);
   left: var(--spacing-md);
-  background: rgba(30, 41, 59, 0.95);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--border-color);
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
   padding: var(--spacing-md);
   z-index: 100;
@@ -501,8 +512,10 @@ a:hover {
 /* Sidebar */
 .sidebar {
   width: 280px;
-  background: var(--surface);
-  border-right: 1px solid var(--border-color);
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-right: 1px solid var(--glass-border);
   display: flex;
   flex-direction: column;
   transition: width var(--transition-base);
@@ -595,8 +608,10 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   padding: var(--spacing-md) var(--spacing-xl);
-  background: var(--surface);
-  border-bottom: 1px solid var(--border-color);
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--glass-border);
 }
 
 .header-left {

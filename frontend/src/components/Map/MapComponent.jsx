@@ -30,6 +30,10 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
     const popupRef = useRef(null);
     const overlayRef = useRef(null);
 
+    // Hover tooltip refs
+    const hoverTooltipRef = useRef(null);
+    const hoverOverlayRef = useRef(null);
+
     // Drawing refs
     const drawSourceRef = useRef(null);
     const drawInteractionRef = useRef(null);
@@ -114,6 +118,29 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
         });
         map.addOverlay(overlayRef.current);
 
+        // Create Hover Tooltip Overlay
+        const hoverTooltip = document.createElement('div');
+        hoverTooltip.className = 'hover-tooltip';
+        hoverTooltip.style.cssText = `
+            padding: 6px 10px;
+            background: rgba(15, 23, 42, 0.9);
+            color: #fff;
+            border-radius: 4px;
+            font-size: 11px;
+            pointer-events: none;
+            white-space: nowrap;
+            border: 1px solid rgba(255,255,255,0.1);
+            backdrop-filter: blur(4px);
+            z-index: 1000;
+        `;
+        hoverTooltipRef.current = hoverTooltip;
+        hoverOverlayRef.current = new Overlay({
+            element: hoverTooltip,
+            offset: [10, 0],
+            positioning: 'center-left'
+        });
+        map.addOverlay(hoverOverlayRef.current);
+
         // Create area tooltip overlay
         const areaTooltip = document.createElement('div');
         areaTooltip.className = 'area-tooltip';
@@ -161,11 +188,33 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
             }
         });
 
-        // Pointer cursor on hover
+        // Pointer cursor and tooltip on hover
         map.on('pointermove', (evt) => {
             if (drawInteractionRef.current) return;
-            const hit = map.hasFeatureAtPixel(evt.pixel);
+            const pixel = map.getEventPixel(evt.originalEvent);
+            const hit = map.hasFeatureAtPixel(pixel);
+
             map.getTargetElement().style.cursor = hit ? 'pointer' : '';
+
+            // Handle hover tooltip
+            const feature = map.forEachFeatureAtPixel(pixel, (f) => f);
+
+            if (feature) {
+                const plotData = feature.get('plotData');
+                if (plotData) {
+                    hoverOverlayRef.current.setPosition(evt.coordinate);
+                    hoverTooltipRef.current.innerHTML = `
+                        <div style="font-weight:600;">${plotData.plot_id}</div>
+                        <div style="color:#94a3b8;">${plotData.industry_name}</div>
+                        ${plotData.status === 'violation' ? '<div style="color:#ef4444; margin-top:2px;">⚠️ Violation</div>' : ''}
+                    `;
+                    hoverTooltipRef.current.style.display = 'block';
+                } else {
+                    hoverOverlayRef.current.setPosition(undefined);
+                }
+            } else {
+                hoverOverlayRef.current.setPosition(undefined);
+            }
         });
 
         mapInstanceRef.current = map;
@@ -500,6 +549,40 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
                     <span>Drawing Mode — Click on map to mark encroachment boundary. Double-click to finish.</span>
                 </div>
             )}
+
+            {/* Custom Map Zoom Controls (Top Right) */}
+            <div className="map-zoom-controls" style={{
+                position: 'absolute',
+                top: '16px',
+                left: '16px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+                zIndex: 100
+            }}>
+                <button
+                    onClick={() => mapInstanceRef.current?.getView().setZoom(mapInstanceRef.current.getView().getZoom() + 1)}
+                    style={{
+                        width: '32px', height: '32px',
+                        background: 'var(--surface)', border: '1px solid var(--border-color)',
+                        borderRadius: '6px', color: 'var(--text-primary)', cursor: 'pointer',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center'
+                    }}
+                >
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                </button>
+                <button
+                    onClick={() => mapInstanceRef.current?.getView().setZoom(mapInstanceRef.current.getView().getZoom() - 1)}
+                    style={{
+                        width: '32px', height: '32px',
+                        background: 'var(--surface)', border: '1px solid var(--border-color)',
+                        borderRadius: '6px', color: 'var(--text-primary)', cursor: 'pointer',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center'
+                    }}
+                >
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                </button>
+            </div>
 
             {/* Map Controls */}
             <div className="map-controls">

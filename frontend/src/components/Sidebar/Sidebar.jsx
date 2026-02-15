@@ -19,12 +19,8 @@ const Sidebar = () => {
         <>
             <aside className="sidebar">
                 <div className="sidebar-header">
-                    <div className="sidebar-logo">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M12 2L2 7l10 5 10-5-10-5z" />
-                            <path d="M2 17l10 5 10-5" />
-                            <path d="M2 12l10 5 10-5" />
-                        </svg>
+                    <div className="sidebar-logo" style={{ background: 'transparent' }}>
+                        <img src="/logo.png" alt="CSIDC Logo" style={{ width: '40px', height: '40px' }} />
                     </div>
                     <div>
                         <div className="sidebar-title">CSIDC</div>

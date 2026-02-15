@@ -88,10 +88,11 @@ const AIAnalyst = ({ plot }) => {
         });
     };
 
-    const handleSendMessage = async () => {
-        if (!input.trim()) return;
+    const handleSendMessage = async (text = null) => {
+        const messageText = typeof text === 'string' ? text : input;
+        if (!messageText.trim()) return;
 
-        const userMsg = { role: 'user', content: input };
+        const userMsg = { role: 'user', content: messageText };
         setMessages(prev => [...prev, userMsg]);
         setInput('');
         setIsLoading(true);
@@ -283,7 +284,7 @@ const AIAnalyst = ({ plot }) => {
                     </svg>
                     Recommend Actions
                 </button>
-                <button className="ai-chip-btn" onClick={() => setInput("What are the violation risks for this plot?")} disabled={isLoading}>
+                <button className="ai-chip-btn" onClick={() => handleSendMessage("What are the violation risks for this plot?")} disabled={isLoading}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
                         <line x1="12" y1="9" x2="12" y2="13"></line>
@@ -291,7 +292,7 @@ const AIAnalyst = ({ plot }) => {
                     </svg>
                     Explain Risks
                 </button>
-                <button className="ai-chip-btn" onClick={() => setInput("Summarize the inspection and verification history.")} disabled={isLoading}>
+                <button className="ai-chip-btn" onClick={() => handleSendMessage("Summarize the inspection and verification history.")} disabled={isLoading}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <circle cx="12" cy="12" r="10"></circle>
                         <polyline points="12 6 12 12 16 14"></polyline>

@@ -126,15 +126,28 @@ const Dashboard = () => {
                     <div className="header-left">
                         <h1 className="header-title">Dashboard</h1>
                         <div style={{ display: 'flex', gap: '8px' }}>
-                            {['all', 'compliant', 'violation', 'underutilized'].map(f => (
-                                <button
-                                    key={f}
-                                    className={`btn btn-sm ${filter === f ? 'btn-primary' : 'btn-secondary'}`}
-                                    onClick={() => setFilter(f)}
-                                >
-                                    {f === 'all' ? 'All Plots' : f.charAt(0).toUpperCase() + f.slice(1)}
-                                </button>
-                            ))}
+                            {['all', 'compliant', 'violation', 'underutilized'].map(f => {
+                                const count = f === 'all'
+                                    ? (plots ? plots.length : 0)
+                                    : (plots ? plots.filter(p => p.status === f).length : 0);
+
+                                return (
+                                    <button
+                                        key={f}
+                                        className={`btn btn-sm ${filter === f ? 'btn-primary' : 'btn-secondary'}`}
+                                        onClick={() => setFilter(f)}
+                                    >
+                                        {f === 'all' ? 'All Plots' : f.charAt(0).toUpperCase() + f.slice(1)}
+                                        <span className="badge-count" style={{
+                                            marginLeft: '6px',
+                                            background: 'rgba(255,255,255,0.2)',
+                                            padding: '1px 6px',
+                                            borderRadius: '10px',
+                                            fontSize: '0.75rem'
+                                        }}>{count}</span>
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
                     <div className="header-right">
