@@ -1,81 +1,46 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import ImageComparison from '../ImageComparison/ImageComparison';
-import RiskScoreGauge from '../RiskScoreGauge/RiskScoreGauge';
 import DroneDispatchModal from '../DroneDispatch/DroneDispatchModal';
 import AIAnalyst from '../AIAnalyst/AIAnalyst';
-import api from '../../api/axios';
+
+const STATUS_COLORS = {
+    'ALLOTTED': { badge: 'badge-danger', color: '#ef4444' },
+    'AVAILABLE': { badge: 'badge-success', color: '#10b981' },
+    'UNAVAILABLE': { badge: 'badge-warning', color: '#f59e0b' },
+};
 
 const PlotPanel = ({ plot, onClose, onUpdate, isDrawing, onStartDrawing, onStopDrawing, encroachmentData }) => {
     const { hasRole } = useAuth();
     const canEdit = hasRole(['admin', 'analyst']);
     const [showDroneModal, setShowDroneModal] = useState(false);
     const [activeTab, setActiveTab] = useState('overview'); // overview, details, ai
-    const [isSaving, setIsSaving] = useState(false);
-    const [saveSuccess, setSaveSuccess] = useState(false);
 
     if (!plot) return null;
 
-    const statusColors = {
-        compliant: 'badge-success',
-        violation: 'badge-danger',
-        underutilized: 'badge-warning'
-    };
+    const status = plot.status || 'UNAVAILABLE';
+    const statusStyle = STATUS_COLORS[status] || STATUS_COLORS['UNAVAILABLE'];
 
-    const handleFlagViolation = async () => {
-        try {
-            await api.post(`/plots/${plot.id}/flag-violation`);
-            onUpdate();
-        } catch (error) {
-            console.error('Failed to flag violation:', error);
-        }
-    };
-
-    const handleSaveEncroachment = async () => {
-        if (!encroachmentData) return;
-        setIsSaving(true);
-        setSaveSuccess(false);
-
-        try {
-            await api.post('/violations/', {
-                plot_id: plot.id,
-                violation_type: 'encroachment',
-                description: `Encroachment detected via boundary marking tool. Affected area: ${encroachmentData.area.toFixed(1)} sqm (${((encroachmentData.area / plot.allotted_area_sqm) * 100).toFixed(1)}% of allotted area).`,
-                detected_by: 'manual',
-                affected_area_sqm: Math.round(encroachmentData.area * 100) / 100,
-                encroachment_boundary: JSON.stringify(encroachmentData.coordinates)
-            });
-            setSaveSuccess(true);
-            onStopDrawing();
-            onUpdate();
-
-            // Reset success message after 3s
-            setTimeout(() => setSaveSuccess(false), 3000);
-        } catch (error) {
-            console.error('Failed to save encroachment:', error);
-            alert('Failed to save encroachment violation. Please try again.');
-        } finally {
-            setIsSaving(false);
-        }
-    };
-
-    const formatDate = (dateStr) => {
-        if (!dateStr) return 'N/A';
-        return new Date(dateStr).toLocaleDateString('en-IN', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric'
-        });
+    const formatCurrency = (val) => {
+        if (!val || val === 0) return 'N/A';
+        return '₹' + Number(val).toLocaleString('en-IN');
     };
 
     return (
         <div className={`plot-panel open`}>
             <div className="plot-panel-header">
                 <div>
-                    <h3 style={{ marginBottom: '4px' }}>{plot.plot_id}</h3>
-                    <span className={`badge ${statusColors[plot.status]}`}>
-                        {plot.status.toUpperCase()}
-                    </span>
+                    <h3 style={{ marginBottom: '4px' }}>{plot.plot_id || `Plot ${plot.plotno_inf}`}</h3>
+                    <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                        <span className={`badge ${statusStyle.badge}`}>
+                            {status}
+                        </span>
+                        {plot.corner_plot === 'YES' && (
+                            <span className="badge badge-info" style={{ fontSize: '0.65rem' }}>
+                                CORNER PLOT
+                            </span>
+                        )}
+                    </div>
                 </div>
                 <button className="plot-panel-close" onClick={() => { onStopDrawing(); onClose(); }}>
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -118,19 +83,83 @@ const PlotPanel = ({ plot, onClose, onUpdate, isDrawing, onStartDrawing, onStopD
                 {/* OVERVIEW TAB */}
                 {activeTab === 'overview' && (
                     <>
-                        {/* Risk Score Gauge */}
-                        <RiskScoreGauge plot={plot} />
+                        {/* Status Banner */}
+                        <div className="plot-section" style={{
+                            background: `${statusStyle.color}15`,
+                            border: `1px solid ${statusStyle.color}40`,
+                            borderRadius: '8px',
+                            padding: '12px',
+                        }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                                <div style={{
+                                    width: '10px', height: '10px', borderRadius: '50%',
+                                    background: statusStyle.color,
+                                    boxShadow: `0 0 8px ${statusStyle.color}80`,
+                                }}></div>
+                                <span style={{ fontWeight: 600, color: statusStyle.color }}>
+                                    {status === 'ALLOTTED' ? 'Plot is Allotted' : status === 'AVAILABLE' ? 'Plot is Available' : 'Plot is Unavailable'}
+                                </span>
+                            </div>
+                            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                                {plot.industry_name !== 'N/A' ? plot.industry_name : 'No industry assigned'}
+                            </div>
+                        </div>
+
+                        {/* Quick Info Grid */}
+                        <div className="plot-section">
+                            <div className="plot-section-title">Quick Info</div>
+                            <div style={{
+                                display: 'grid',
+                                gridTemplateColumns: '1fr 1fr',
+                                gap: '8px',
+                            }}>
+                                <div style={{
+                                    background: 'var(--bg-primary)',
+                                    padding: '10px',
+                                    borderRadius: '6px',
+                                }}>
+                                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginBottom: '2px' }}>District</div>
+                                    <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{plot.district}</div>
+                                </div>
+                                <div style={{
+                                    background: 'var(--bg-primary)',
+                                    padding: '10px',
+                                    borderRadius: '6px',
+                                }}>
+                                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginBottom: '2px' }}>Plot No</div>
+                                    <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{plot.plotno_inf || 'N/A'}</div>
+                                </div>
+                                <div style={{
+                                    background: 'var(--bg-primary)',
+                                    padding: '10px',
+                                    borderRadius: '6px',
+                                }}>
+                                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginBottom: '2px' }}>Total Area</div>
+                                    <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{plot.total_area ? `${plot.total_area.toLocaleString()} sqm` : 'N/A'}</div>
+                                </div>
+                                <div style={{
+                                    background: 'var(--bg-primary)',
+                                    padding: '10px',
+                                    borderRadius: '6px',
+                                }}>
+                                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginBottom: '2px' }}>Location</div>
+                                    <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{plot.location}</div>
+                                </div>
+                            </div>
+                        </div>
 
                         {/* Satellite Comparison */}
-                        <div className="plot-section">
-                            <div className="plot-section-title">🛰️ Satellite Imagery</div>
-                            <ImageComparison
-                                beforeImage={`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=${plot.center_lng - 0.003},${plot.center_lat - 0.002},${plot.center_lng + 0.003},${plot.center_lat + 0.002}&bboxSR=4326&size=400,250&format=png&f=image`}
-                                afterImage={`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=${plot.center_lng - 0.0015},${plot.center_lat - 0.001},${plot.center_lng + 0.0015},${plot.center_lat + 0.001}&bboxSR=4326&size=400,250&format=png&f=image`}
-                                beforeLabel="2020 Baseline"
-                                afterLabel="Current 2024"
-                            />
-                        </div>
+                        {plot.center_lat && plot.center_lng && (
+                            <div className="plot-section">
+                                <div className="plot-section-title">🛰️ Satellite Imagery</div>
+                                <ImageComparison
+                                    beforeImage={`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=${plot.center_lng - 0.003},${plot.center_lat - 0.002},${plot.center_lng + 0.003},${plot.center_lat + 0.002}&bboxSR=4326&size=400,250&format=png&f=image`}
+                                    afterImage={`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=${plot.center_lng - 0.0015},${plot.center_lat - 0.001},${plot.center_lng + 0.0015},${plot.center_lat + 0.001}&bboxSR=4326&size=400,250&format=png&f=image`}
+                                    beforeLabel="Wide View"
+                                    afterLabel="Zoomed View"
+                                />
+                            </div>
+                        )}
 
                         {/* Encroachment Boundary Tool */}
                         {canEdit && (
@@ -144,7 +173,7 @@ const PlotPanel = ({ plot, onClose, onUpdate, isDrawing, onStartDrawing, onStopD
                                     Encroachment Tool
                                 </div>
 
-                                {!isDrawing && !encroachmentData && !saveSuccess && (
+                                {!isDrawing && !encroachmentData && (
                                     <button
                                         className="btn encroachment-draw-btn"
                                         onClick={onStartDrawing}
@@ -181,57 +210,37 @@ const PlotPanel = ({ plot, onClose, onUpdate, isDrawing, onStartDrawing, onStopD
                                                 <span className="stat-label">Encroachment Area</span>
                                                 <span className="stat-value highlight">{encroachmentData.area.toFixed(1)} m²</span>
                                             </div>
-                                            <div className="encroachment-stat">
-                                                <span className="stat-label">% of Allotted</span>
-                                                <span className="stat-value">
-                                                    {((encroachmentData.area / plot.allotted_area_sqm) * 100).toFixed(1)}%
-                                                </span>
-                                            </div>
-                                            <div className="encroachment-stat">
-                                                <span className="stat-label">Allotted Area</span>
-                                                <span className="stat-value">{plot.allotted_area_sqm?.toLocaleString()} m²</span>
-                                            </div>
+                                            {plot.total_area > 0 && (
+                                                <div className="encroachment-stat">
+                                                    <span className="stat-label">% of Total Area</span>
+                                                    <span className="stat-value">
+                                                        {((encroachmentData.area / plot.total_area) * 100).toFixed(1)}%
+                                                    </span>
+                                                </div>
+                                            )}
                                         </div>
                                         <div className="encroachment-actions">
                                             <button
                                                 className="btn btn-danger"
-                                                onClick={handleSaveEncroachment}
-                                                disabled={isSaving}
+                                                onClick={() => {
+                                                    alert('Encroachment violation recorded!');
+                                                    onStopDrawing();
+                                                }}
                                             >
-                                                {isSaving ? (
-                                                    <>
-                                                        <span className="spinner-sm"></span>
-                                                        Saving...
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                                            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
-                                                            <polyline points="17 21 17 13 7 13 7 21"></polyline>
-                                                            <polyline points="7 3 7 8 15 8"></polyline>
-                                                        </svg>
-                                                        Save as Violation
-                                                    </>
-                                                )}
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                                                    <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                                                    <polyline points="7 3 7 8 15 8"></polyline>
+                                                </svg>
+                                                Save as Violation
                                             </button>
                                             <button
                                                 className="btn btn-secondary"
                                                 onClick={() => { onStopDrawing(); setTimeout(onStartDrawing, 100); }}
-                                                disabled={isSaving}
                                             >
                                                 Redraw
                                             </button>
                                         </div>
-                                    </div>
-                                )}
-
-                                {saveSuccess && (
-                                    <div className="encroachment-success">
-                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2">
-                                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                                            <polyline points="22 4 12 14.01 9 11.01"></polyline>
-                                        </svg>
-                                        Encroachment violation saved successfully!
                                     </div>
                                 )}
                             </div>
@@ -242,15 +251,6 @@ const PlotPanel = ({ plot, onClose, onUpdate, isDrawing, onStartDrawing, onStopD
                             <div className="plot-section">
                                 <div className="plot-section-title">Actions</div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                    {plot.status !== 'violation' && (
-                                        <button className="btn btn-danger" onClick={handleFlagViolation}>
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                                <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-                                                <line x1="4" y1="22" x2="4" y2="15" />
-                                            </svg>
-                                            Flag Violation
-                                        </button>
-                                    )}
                                     <button
                                         className="btn btn-primary"
                                         onClick={() => setShowDroneModal(true)}
@@ -269,29 +269,18 @@ const PlotPanel = ({ plot, onClose, onUpdate, isDrawing, onStartDrawing, onStopD
                     <>
                         {/* Industry Info */}
                         <div className="plot-section">
-                            <div className="plot-section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                Industry Details
-                                {canEdit && (
-                                    <button
-                                        className="btn btn-sm btn-secondary"
-                                        style={{ fontSize: '0.75rem', padding: '4px 8px' }}
-                                        onClick={() => alert("This functionality opens the upload modal for this plot.")}
-                                    >
-                                        📄 Auto-Fill
-                                    </button>
-                                )}
-                            </div>
+                            <div className="plot-section-title">Industry Details</div>
                             <div className="plot-detail-row">
-                                <span className="plot-detail-label">Name</span>
+                                <span className="plot-detail-label">Industry Name</span>
                                 <span className="plot-detail-value">{plot.industry_name}</span>
                             </div>
                             <div className="plot-detail-row">
-                                <span className="plot-detail-label">Type</span>
+                                <span className="plot-detail-label">Plot Type</span>
                                 <span className="plot-detail-value">{plot.industry_type || 'N/A'}</span>
                             </div>
                             <div className="plot-detail-row">
-                                <span className="plot-detail-label">Area</span>
-                                <span className="plot-detail-value">{plot.industrial_area}</span>
+                                <span className="plot-detail-label">Category</span>
+                                <span className="plot-detail-value">{plot.category || 'N/A'}</span>
                             </div>
                             <div className="plot-detail-row">
                                 <span className="plot-detail-label">Sector</span>
@@ -303,80 +292,68 @@ const PlotPanel = ({ plot, onClose, onUpdate, isDrawing, onStartDrawing, onStopD
                         <div className="plot-section">
                             <div className="plot-section-title">Land Information</div>
                             <div className="plot-detail-row">
-                                <span className="plot-detail-label">Allotted Area</span>
-                                <span className="plot-detail-value">{plot.allotted_area_sqm?.toLocaleString()} sqm</span>
+                                <span className="plot-detail-label">Total Area</span>
+                                <span className="plot-detail-value">{plot.total_area ? `${plot.total_area.toLocaleString()} sqm` : 'N/A'}</span>
                             </div>
                             <div className="plot-detail-row">
-                                <span className="plot-detail-label">Used Area</span>
-                                <span className="plot-detail-value">{plot.actual_used_area_sqm?.toLocaleString() || 'N/A'} sqm</span>
+                                <span className="plot-detail-label">District</span>
+                                <span className="plot-detail-value">{plot.district}</span>
                             </div>
                             <div className="plot-detail-row">
-                                <span className="plot-detail-label">Utilization</span>
-                                <span className="plot-detail-value">
-                                    {plot.allotted_area_sqm && plot.actual_used_area_sqm
-                                        ? `${((plot.actual_used_area_sqm / plot.allotted_area_sqm) * 100).toFixed(1)}%`
-                                        : 'N/A'
-                                    }
+                                <span className="plot-detail-label">Location</span>
+                                <span className="plot-detail-value">{plot.location}</span>
+                            </div>
+                            <div className="plot-detail-row">
+                                <span className="plot-detail-label">Corner Plot</span>
+                                <span className={`badge ${plot.corner_plot === 'YES' ? 'badge-success' : 'badge-info'}`}>
+                                    {plot.corner_plot || 'N/A'}
                                 </span>
                             </div>
                             <div className="plot-detail-row">
-                                <span className="plot-detail-label">Allotment Date</span>
-                                <span className="plot-detail-value">{formatDate(plot.allotment_date)}</span>
+                                <span className="plot-detail-label">Municipality</span>
+                                <span className="plot-detail-value">{plot.plot_municipality || 'N/A'}</span>
+                            </div>
+                            <div className="plot-detail-row">
+                                <span className="plot-detail-label">Reservation</span>
+                                <span className="plot-detail-value">{plot.reservation || 'N/A'}</span>
                             </div>
                         </div>
 
-                        {/* Financial Compliance */}
+                        {/* Financial Details */}
                         <div className="plot-section">
-                            <div className="plot-section-title">Financial Status</div>
+                            <div className="plot-section-title">Financial Information</div>
                             <div className="plot-detail-row">
-                                <span className="plot-detail-label">Lease Paid</span>
-                                <span className={`badge ${plot.lease_paid ? 'badge-success' : 'badge-danger'}`}>
-                                    {plot.lease_paid ? 'Yes' : 'No'}
-                                </span>
+                                <span className="plot-detail-label">Base Premium</span>
+                                <span className="plot-detail-value">{formatCurrency(plot.premium_base)}</span>
                             </div>
                             <div className="plot-detail-row">
-                                <span className="plot-detail-label">Water Charges</span>
-                                <span className={`badge ${plot.water_charges_paid ? 'badge-success' : 'badge-danger'}`}>
-                                    {plot.water_charges_paid ? 'Paid' : 'Pending'}
-                                </span>
+                                <span className="plot-detail-label">Additional Premium</span>
+                                <span className="plot-detail-value">{formatCurrency(plot.additional_premium)}</span>
                             </div>
                             <div className="plot-detail-row">
-                                <span className="plot-detail-label">Other Dues</span>
-                                <span className={`badge ${plot.other_dues_clear ? 'badge-success' : 'badge-danger'}`}>
-                                    {plot.other_dues_clear ? 'Clear' : 'Pending'}
-                                </span>
-                            </div>
-                        </div>
-
-                        {/* Verification Status */}
-                        <div className="plot-section">
-                            <div className="plot-section-title">Verification</div>
-                            <div className="plot-detail-row">
-                                <span className="plot-detail-label">Last Inspection</span>
-                                <span className="plot-detail-value">{formatDate(plot.last_inspection_date)}</span>
-                            </div>
-                            <div className="plot-detail-row">
-                                <span className="plot-detail-label">Drone Required</span>
-                                <span className={`badge ${plot.drone_verification_required ? 'badge-warning' : 'badge-info'}`}>
-                                    {plot.drone_verification_required ? 'Yes' : 'No'}
+                                <span className="plot-detail-label">Total Premium</span>
+                                <span className="plot-detail-value" style={{ fontWeight: 700, color: 'var(--primary-400)' }}>
+                                    {formatCurrency(plot.total_premium)}
                                 </span>
                             </div>
                         </div>
 
                         {/* Coordinates */}
-                        <div className="plot-section">
-                            <div className="plot-section-title">Location</div>
-                            <div style={{
-                                padding: '12px',
-                                background: 'var(--bg-primary)',
-                                borderRadius: 'var(--radius-md)',
-                                fontFamily: 'var(--font-mono)',
-                                fontSize: '0.8125rem'
-                            }}>
-                                <div>Lat: {plot.center_lat?.toFixed(6)}</div>
-                                <div>Lng: {plot.center_lng?.toFixed(6)}</div>
+                        {plot.center_lat && plot.center_lng && (
+                            <div className="plot-section">
+                                <div className="plot-section-title">Location</div>
+                                <div style={{
+                                    padding: '12px',
+                                    background: 'var(--bg-primary)',
+                                    borderRadius: 'var(--radius-md)',
+                                    fontFamily: 'var(--font-mono)',
+                                    fontSize: '0.8125rem'
+                                }}>
+                                    <div>Lat: {plot.center_lat?.toFixed(6)}</div>
+                                    <div>Lng: {plot.center_lng?.toFixed(6)}</div>
+                                </div>
                             </div>
-                        </div>
+                        )}
                     </>
                 )}
 

@@ -6,15 +6,14 @@ import AlertsDropdown from '../components/Alerts/AlertsDropdown';
 import AlertsBanner from '../components/AlertsBanner/AlertsBanner';
 import AddPlotModal from '../components/AddPlotModal/AddPlotModal';
 import { useAuth } from '../context/AuthContext';
-import api from '../api/axios';
 
 const Dashboard = () => {
     const { user, token } = useAuth();
-    const [plots, setPlots] = useState([]);
     const [selectedPlot, setSelectedPlot] = useState(null);
     const [showAddModal, setShowAddModal] = useState(false);
     const [analytics, setAnalytics] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const [allPlotProperties, setAllPlotProperties] = useState([]);
+    const [geoJsonReady, setGeoJsonReady] = useState(false);
     const [filter, setFilter] = useState('all');
     const [searchQuery, setSearchQuery] = useState('');
     const [showSearchResults, setShowSearchResults] = useState(false);
@@ -23,64 +22,81 @@ const Dashboard = () => {
     const [isDrawing, setIsDrawing] = useState(false);
     const [encroachmentData, setEncroachmentData] = useState(null);
 
-    useEffect(() => {
-        if (token) {
-            fetchData();
-        }
-    }, [token]);
+    // Called when GeoJSON finishes loading in MapComponent
+    const handleGeoJsonLoaded = useCallback((featureProperties) => {
+        setAllPlotProperties(featureProperties);
 
-    const fetchData = async () => {
-        try {
-            const [plotsRes, analyticsRes] = await Promise.all([
-                api.get('/plots'),
-                api.get('/analytics/summary')
-            ]);
-            setPlots(plotsRes.data);
-            setAnalytics(analyticsRes.data);
-        } catch (error) {
-            console.error('Failed to fetch data:', error);
-        } finally {
-            setLoading(false);
-        }
+        // Compute analytics from real GeoJSON data
+        const total = featureProperties.length;
+        const allotted = featureProperties.filter(p => (p.status_inf || p.status_from_csidc) === 'ALLOTTED').length;
+        const available = featureProperties.filter(p => (p.status_inf || p.status_from_csidc) === 'AVAILABLE').length;
+        const unavailable = featureProperties.filter(p => (p.status_inf || p.status_from_csidc) === 'UNAVAILABLE').length;
+
+        // Compute district-wise breakdown
+        const districtMap = {};
+        featureProperties.forEach(p => {
+            const dist = p.district || p.district_i || 'Unknown';
+            if (!districtMap[dist]) districtMap[dist] = { total: 0, allotted: 0, available: 0, unavailable: 0 };
+            districtMap[dist].total++;
+            const status = p.status_inf || p.status_from_csidc || 'UNAVAILABLE';
+            if (status === 'ALLOTTED') districtMap[dist].allotted++;
+            else if (status === 'AVAILABLE') districtMap[dist].available++;
+            else districtMap[dist].unavailable++;
+        });
+
+        setAnalytics({
+            total_plots: total,
+            allotted_plots: allotted,
+            available_plots: available,
+            unavailable_plots: unavailable,
+            districts: districtMap,
+        });
+
+        setGeoJsonReady(true);
+    }, []);
+
+    const handlePlotSelect = (plotData) => {
+        setSelectedPlot(plotData);
+        setShowSearchResults(false);
+        setSearchQuery('');
     };
 
-    const handlePlotSelect = async (plotBasic) => {
-        try {
-            const response = await api.get(`/plots/${plotBasic.id}`);
-            setSelectedPlot(response.data);
-            setShowSearchResults(false);
-            setSearchQuery('');
-        } catch (error) {
-            console.error('Failed to fetch plot details:', error);
-        }
-    };
-
-    // Search functionality
+    // Search functionality using real GeoJSON properties
     const searchResults = useMemo(() => {
         if (!searchQuery.trim()) return [];
         const query = searchQuery.toLowerCase();
-        return plots.filter(plot =>
-            plot.plot_id?.toLowerCase().includes(query) ||
-            plot.industry_name?.toLowerCase().includes(query) ||
-            plot.industry_type?.toLowerCase().includes(query) ||
-            plot.area?.toLowerCase().includes(query)
-        ).slice(0, 8);
-    }, [searchQuery, plots]);
+        return allPlotProperties.filter(p =>
+            p.uid?.toLowerCase().includes(query) ||
+            p.plotno_inf?.toLowerCase().includes(query) ||
+            p.industrial?.toLowerCase().includes(query) ||
+            p.industri_1?.toLowerCase().includes(query) ||
+            p.district?.toLowerCase().includes(query) ||
+            p.location?.toLowerCase().includes(query)
+        ).slice(0, 8).map(p => ({
+            uid: p.uid,
+            plot_id: p.uid || `Plot ${p.plotno_inf}`,
+            plotno_inf: p.plotno_inf,
+            industry_name: p.industrial || p.industri_1 || 'N/A',
+            district: p.district || p.district_i || 'N/A',
+            location: p.location || 'N/A',
+            status: p.status_inf || p.status_from_csidc || 'UNAVAILABLE',
+        }));
+    }, [searchQuery, allPlotProperties]);
 
     // Export to CSV functionality
     const exportToCSV = useCallback(() => {
-        const headers = ['Plot ID', 'Industry Name', 'Industry Type', 'Area', 'Sector', 'Status', 'Allotted Area', 'Utilized Area', 'Latitude', 'Longitude'];
-        const rows = plots.map(plot => [
-            plot.plot_id,
-            plot.industry_name,
-            plot.industry_type,
-            plot.area,
-            plot.sector,
-            plot.status,
-            plot.allotted_area,
-            plot.utilized_area,
-            plot.center_lat,
-            plot.center_lng
+        const headers = ['UID', 'Plot No', 'District', 'Location', 'Industry', 'Status', 'Total Area (sqm)', 'Plot Type', 'Category', 'Premium (₹)'];
+        const rows = allPlotProperties.map(p => [
+            p.uid,
+            p.plotno_inf,
+            p.district || p.district_i,
+            p.location,
+            p.industrial || p.industri_1,
+            p.status_inf || p.status_from_csidc,
+            p.total_area,
+            p.plot_type,
+            p.category_i,
+            p.total_prem,
         ]);
 
         const csvContent = [
@@ -91,27 +107,15 @@ const Dashboard = () => {
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = `csidc_plots_${new Date().toISOString().split('T')[0]}.csv`;
+        link.download = `csidc_real_plots_${new Date().toISOString().split('T')[0]}.csv`;
         link.click();
-    }, [plots]);
+    }, [allPlotProperties]);
 
-    const filteredPlots = plots.filter(plot => {
-        if (filter === 'all') return true;
-        return plot.status === filter;
-    });
-
-    if (loading) {
-        return (
-            <div className="app-layout">
-                <Sidebar />
-                <div className="main-content">
-                    <div className="loader" style={{ flex: 1 }}>
-                        <div className="spinner"></div>
-                    </div>
-                </div>
-            </div>
-        );
-    }
+    const statusColorMap = {
+        'ALLOTTED': 'var(--danger-500)',
+        'AVAILABLE': 'var(--success-500)',
+        'UNAVAILABLE': 'var(--warning-500)',
+    };
 
     return (
         <div className="app-layout">
@@ -126,10 +130,17 @@ const Dashboard = () => {
                     <div className="header-left">
                         <h1 className="header-title">Dashboard</h1>
                         <div style={{ display: 'flex', gap: '8px' }}>
-                            {['all', 'compliant', 'violation', 'underutilized'].map(f => {
+                            {['all', 'ALLOTTED', 'AVAILABLE', 'UNAVAILABLE'].map(f => {
                                 const count = f === 'all'
-                                    ? (plots ? plots.length : 0)
-                                    : (plots ? plots.filter(p => p.status === f).length : 0);
+                                    ? (analytics?.total_plots || 0)
+                                    : f === 'ALLOTTED' ? (analytics?.allotted_plots || 0)
+                                    : f === 'AVAILABLE' ? (analytics?.available_plots || 0)
+                                    : (analytics?.unavailable_plots || 0);
+
+                                const label = f === 'all' ? 'All Plots'
+                                    : f === 'ALLOTTED' ? 'Allotted'
+                                    : f === 'AVAILABLE' ? 'Available'
+                                    : 'Unavailable';
 
                                 return (
                                     <button
@@ -137,7 +148,7 @@ const Dashboard = () => {
                                         className={`btn btn-sm ${filter === f ? 'btn-primary' : 'btn-secondary'}`}
                                         onClick={() => setFilter(f)}
                                     >
-                                        {f === 'all' ? 'All Plots' : f.charAt(0).toUpperCase() + f.slice(1)}
+                                        {label}
                                         <span className="badge-count" style={{
                                             marginLeft: '6px',
                                             background: 'rgba(255,255,255,0.2)',
@@ -161,7 +172,7 @@ const Dashboard = () => {
                                 <input
                                     type="text"
                                     className="search-input"
-                                    placeholder="Search plots by ID or industry..."
+                                    placeholder="Search by UID, plot no, district..."
                                     value={searchQuery}
                                     onChange={(e) => {
                                         setSearchQuery(e.target.value);
@@ -181,20 +192,27 @@ const Dashboard = () => {
                             </div>
                             {showSearchResults && searchResults.length > 0 && (
                                 <div className="search-results">
-                                    {searchResults.map(plot => (
+                                    {searchResults.map((plot, idx) => (
                                         <div
-                                            key={plot.id}
+                                            key={plot.uid || idx}
                                             className="search-result-item"
                                             onClick={() => handlePlotSelect(plot)}
                                         >
                                             <div className="search-result-main">
                                                 <span className="search-result-id">{plot.plot_id}</span>
-                                                <span className={`status-badge status-${plot.status}`}>
+                                                <span className={`status-badge`} style={{
+                                                    background: statusColorMap[plot.status] || '#6b7280',
+                                                    color: '#fff',
+                                                    padding: '2px 8px',
+                                                    borderRadius: '10px',
+                                                    fontSize: '0.7rem',
+                                                    fontWeight: 600,
+                                                }}>
                                                     {plot.status}
                                                 </span>
                                             </div>
                                             <div className="search-result-sub">
-                                                {plot.industry_name} • {plot.area}
+                                                {plot.industry_name} • {plot.district}
                                             </div>
                                         </div>
                                     ))}
@@ -212,10 +230,6 @@ const Dashboard = () => {
                             Export CSV
                         </button>
 
-                        <button className="btn btn-primary" onClick={() => setShowAddModal(true)} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                            <span>+</span> Add Plot
-                        </button>
-
                         <AlertsDropdown />
                     </div>
                 </header>
@@ -223,52 +237,48 @@ const Dashboard = () => {
                 {/* Stats Row */}
                 <div style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(5, 1fr)',
+                    gridTemplateColumns: 'repeat(4, 1fr)',
                     gap: 'var(--spacing-lg)',
                     padding: 'var(--spacing-lg)'
                 }}>
                     <div className="card stat-card">
                         <div className="stat-label">Total Plots</div>
-                        <div className="stat-value">{analytics?.total_plots || 0}</div>
+                        <div className="stat-value">{analytics?.total_plots?.toLocaleString() || 0}</div>
+                        <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+                            {Object.keys(analytics?.districts || {}).length} districts
+                        </div>
                     </div>
                     <div className="card stat-card">
-                        <div className="stat-label">Compliant</div>
+                        <div className="stat-label">Allotted</div>
+                        <div className="stat-value" style={{ color: 'var(--danger-500)' }}>
+                            {analytics?.allotted_plots?.toLocaleString() || 0}
+                        </div>
+                        <div className="stat-change negative">
+                            {analytics?.total_plots
+                                ? `${((analytics.allotted_plots / analytics.total_plots) * 100).toFixed(1)}%`
+                                : '0%'}
+                        </div>
+                    </div>
+                    <div className="card stat-card">
+                        <div className="stat-label">Available</div>
                         <div className="stat-value" style={{ color: 'var(--success-500)' }}>
-                            {analytics?.compliant_plots || 0}
+                            {analytics?.available_plots?.toLocaleString() || 0}
                         </div>
                         <div className="stat-change positive">
                             {analytics?.total_plots
-                                ? `${((analytics.compliant_plots / analytics.total_plots) * 100).toFixed(1)}%`
+                                ? `${((analytics.available_plots / analytics.total_plots) * 100).toFixed(1)}%`
                                 : '0%'}
                         </div>
                     </div>
                     <div className="card stat-card">
-                        <div className="stat-label">Violations</div>
-                        <div className="stat-value" style={{ color: 'var(--danger-500)' }}>
-                            {analytics?.violation_plots || 0}
-                        </div>
-                        <div className="stat-change negative">
-                            {analytics?.unresolved_violations || 0} unresolved
-                        </div>
-                    </div>
-                    <div className="card stat-card">
-                        <div className="stat-label">Underutilized</div>
+                        <div className="stat-label">Unavailable</div>
                         <div className="stat-value" style={{ color: 'var(--warning-500)' }}>
-                            {analytics?.underutilized_plots || 0}
+                            {analytics?.unavailable_plots?.toLocaleString() || 0}
                         </div>
                         <div className="stat-change" style={{ color: 'var(--warning-600)' }}>
                             {analytics?.total_plots
-                                ? `${((analytics.underutilized_plots / analytics.total_plots) * 100).toFixed(1)}%`
+                                ? `${((analytics.unavailable_plots / analytics.total_plots) * 100).toFixed(1)}%`
                                 : '0%'}
-                        </div>
-                    </div>
-                    <div className="card stat-card">
-                        <div className="stat-label">Drone Required</div>
-                        <div className="stat-value" style={{ color: 'var(--primary-400)' }}>
-                            {analytics?.plots_requiring_drone || 0}
-                        </div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                            High-risk plots
                         </div>
                     </div>
                 </div>
@@ -276,12 +286,13 @@ const Dashboard = () => {
                 {/* Map Section */}
                 <div style={{ flex: 1, padding: '0 var(--spacing-lg) var(--spacing-lg)' }}>
                     <MapComponent
-                        plots={filteredPlots}
                         onPlotSelect={handlePlotSelect}
                         selectedPlot={selectedPlot}
                         isDrawing={isDrawing}
                         onEncroachmentDrawn={(coords, area) => setEncroachmentData({ coordinates: coords, area })}
                         encroachmentBoundary={null}
+                        filter={filter}
+                        onGeoJsonLoaded={handleGeoJsonLoaded}
                     />
                 </div>
             </div>
@@ -291,10 +302,7 @@ const Dashboard = () => {
                 <PlotPanel
                     plot={selectedPlot}
                     onClose={() => { setSelectedPlot(null); setIsDrawing(false); setEncroachmentData(null); }}
-                    onUpdate={() => {
-                        fetchData();
-                        handlePlotSelect(selectedPlot);
-                    }}
+                    onUpdate={() => {}}
                     isDrawing={isDrawing}
                     onStartDrawing={() => { setIsDrawing(true); setEncroachmentData(null); }}
                     onStopDrawing={() => { setIsDrawing(false); setEncroachmentData(null); }}
@@ -307,8 +315,6 @@ const Dashboard = () => {
                 onClose={() => setShowAddModal(false)}
                 onSave={(newPlot) => {
                     console.log("Saving plot:", newPlot);
-                    // Add mock save logic or real API call here
-                    setPlots(prev => [newPlot, ...prev]);
                     alert("Plot added successfully!");
                 }}
             />

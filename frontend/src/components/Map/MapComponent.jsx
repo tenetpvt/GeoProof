@@ -6,9 +6,9 @@ import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 import OSM from 'ol/source/OSM';
 import XYZ from 'ol/source/XYZ';
+import GeoJSON from 'ol/format/GeoJSON';
 import { fromLonLat, toLonLat } from 'ol/proj';
 import Feature from 'ol/Feature';
-import Point from 'ol/geom/Point';
 import Polygon from 'ol/geom/Polygon';
 import { Style, Fill, Stroke, Circle as CircleStyle, Text } from 'ol/style';
 import Overlay from 'ol/Overlay';
@@ -17,16 +17,24 @@ import Modify from 'ol/interaction/Modify';
 import { getArea } from 'ol/sphere';
 import 'ol/ol.css';
 
+// Map CSIDC status_inf values to colors
 const STATUS_COLORS = {
-    compliant: '#10b981',
-    violation: '#ef4444',
-    underutilized: '#f59e0b'
+    'ALLOTTED': '#ef4444',     // Red - occupied
+    'AVAILABLE': '#10b981',    // Green - vacant
+    'UNAVAILABLE': '#f59e0b',  // Amber - unavailable
 };
 
-const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroachmentDrawn, encroachmentBoundary }) => {
+const STATUS_LABELS = {
+    'ALLOTTED': 'Allotted',
+    'AVAILABLE': 'Available',
+    'UNAVAILABLE': 'Unavailable',
+};
+
+const MapComponent = ({ onPlotSelect, selectedPlot, isDrawing, onEncroachmentDrawn, encroachmentBoundary, filter, onGeoJsonLoaded }) => {
     const mapRef = useRef(null);
     const mapInstanceRef = useRef(null);
-    const vectorSourceRef = useRef(null);
+    const geoJsonLayerRef = useRef(null);
+    const geoJsonSourceRef = useRef(null);
     const popupRef = useRef(null);
     const overlayRef = useRef(null);
 
@@ -43,16 +51,93 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
 
     const [activeLayer, setActiveLayer] = useState('osm');
     const [showAllotment, setShowAllotment] = useState(true);
+    const [featureCount, setFeatureCount] = useState(0);
+
+    // Create style for GeoJSON features
+    const createGeoJsonStyle = useCallback((feature, resolution) => {
+        const props = feature.getProperties();
+        const status = props.status_inf || props.status_from_csidc || 'UNAVAILABLE';
+        const color = STATUS_COLORS[status] || '#6b7280';
+        const plotNo = props.plotno_inf || '';
+        const isSelected = selectedPlot?.uid === props.uid;
+
+        if (!showAllotment) {
+            return new Style({
+                stroke: new Stroke({
+                    color: isSelected ? '#ffffff' : color,
+                    width: isSelected ? 3 : 1,
+                }),
+                fill: new Fill({
+                    color: 'transparent'
+                })
+            });
+        }
+
+        const styles = [
+            new Style({
+                stroke: new Stroke({
+                    color: isSelected ? '#ffffff' : '#000000',
+                    width: isSelected ? 3 : 1,
+                }),
+                fill: new Fill({
+                    color: color + (isSelected ? 'B0' : '90')
+                })
+            })
+        ];
+
+        // Show plot number labels when zoomed in enough
+        if (resolution < 5 && plotNo) {
+            styles.push(new Style({
+                text: new Text({
+                    text: plotNo.toString(),
+                    font: 'bold 11px "Inter", sans-serif',
+                    fill: new Fill({ color: '#ffffff' }),
+                    stroke: new Stroke({ color: '#000000', width: 3 }),
+                    overflow: true,
+                })
+            }));
+        }
+
+        return styles;
+    }, [selectedPlot, showAllotment]);
 
     // Initialize map
     useEffect(() => {
         if (!mapRef.current || mapInstanceRef.current) return;
 
-        // Vector source for plots
-        vectorSourceRef.current = new VectorSource();
-
         // Draw source for encroachment polygons
         drawSourceRef.current = new VectorSource();
+
+        // GeoJSON source loading real CSIDC data
+        geoJsonSourceRef.current = new VectorSource({
+            url: '/data/csidc_plots.geojson',
+            format: new GeoJSON({
+                dataProjection: 'EPSG:4326',
+                featureProjection: 'EPSG:3857',
+            }),
+        });
+
+        // When data loads, notify parent with feature count and analytics
+        geoJsonSourceRef.current.on('featuresloadend', () => {
+            const features = geoJsonSourceRef.current.getFeatures();
+            setFeatureCount(features.length);
+
+            // Build analytics from real data and pass to parent
+            if (onGeoJsonLoaded) {
+                const allFeatures = features.map(f => f.getProperties());
+                onGeoJsonLoaded(allFeatures);
+            }
+
+            // Fit view to data extent
+            if (features.length > 0 && mapInstanceRef.current) {
+                const extent = geoJsonSourceRef.current.getExtent();
+                mapInstanceRef.current.getView().fit(extent, {
+                    padding: [50, 50, 50, 50],
+                    maxZoom: 16,
+                    duration: 800,
+                });
+            }
+        });
 
         // OSM base layer
         const osmLayer = new TileLayer({
@@ -71,11 +156,11 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
             properties: { name: 'satellite' }
         });
 
-        // Vector layer for plots
-        const vectorLayer = new VectorLayer({
-            source: vectorSourceRef.current,
-            style: (feature) => createPlotStyle(feature),
-            properties: { name: 'plots' }
+        // GeoJSON vector layer for real CSIDC plots
+        geoJsonLayerRef.current = new VectorLayer({
+            source: geoJsonSourceRef.current,
+            style: (feature, resolution) => createGeoJsonStyle(feature, resolution),
+            properties: { name: 'geojson-plots' }
         });
 
         // Draw layer for encroachment polygons
@@ -102,10 +187,10 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
         // Create map
         const map = new Map({
             target: mapRef.current,
-            layers: [osmLayer, satelliteLayer, vectorLayer, drawLayer],
+            layers: [osmLayer, satelliteLayer, geoJsonLayerRef.current, drawLayer],
             view: new View({
                 center: fromLonLat([81.6296, 21.2514]), // Raipur, Chhattisgarh
-                zoom: 11
+                zoom: 7
             })
         });
 
@@ -122,21 +207,22 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
         const hoverTooltip = document.createElement('div');
         hoverTooltip.className = 'hover-tooltip';
         hoverTooltip.style.cssText = `
-            padding: 6px 10px;
-            background: rgba(15, 23, 42, 0.9);
+            padding: 8px 12px;
+            background: rgba(15, 23, 42, 0.95);
             color: #fff;
-            border-radius: 4px;
+            border-radius: 6px;
             font-size: 11px;
             pointer-events: none;
             white-space: nowrap;
-            border: 1px solid rgba(255,255,255,0.1);
-            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255,255,255,0.15);
+            backdrop-filter: blur(8px);
             z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
         `;
         hoverTooltipRef.current = hoverTooltip;
         hoverOverlayRef.current = new Overlay({
             element: hoverTooltip,
-            offset: [10, 0],
+            offset: [12, 0],
             positioning: 'center-left'
         });
         map.addOverlay(hoverOverlayRef.current);
@@ -164,25 +250,58 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
         });
         map.addOverlay(areaOverlayRef.current);
 
-        // Click handler
+        // Click handler for GeoJSON features
         map.on('click', (evt) => {
             // Don't handle plot clicks while drawing
             if (drawInteractionRef.current) return;
 
-            const feature = map.forEachFeatureAtPixel(evt.pixel, (f) => f);
+            const feature = map.forEachFeatureAtPixel(evt.pixel, (f) => f, {
+                layerFilter: (layer) => layer.get('name') === 'geojson-plots'
+            });
+
             if (feature) {
-                const plotData = feature.get('plotData');
-                if (plotData) {
-                    onPlotSelect(plotData);
-                    overlayRef.current.setPosition(evt.coordinate);
-                    popupRef.current.innerHTML = `
-                        <div style="padding: 8px; background: #1e293b; border-radius: 6px; border: 1px solid #334155;">
-                            <strong style="color: #f1f5f9;">${plotData.plot_id}</strong>
-                            <br/>
-                            <span style="color: #94a3b8; font-size: 12px;">${plotData.industry_name}</span>
+                const props = feature.getProperties();
+                const status = props.status_inf || props.status_from_csidc || 'UNAVAILABLE';
+                const statusColor = STATUS_COLORS[status] || '#6b7280';
+
+                // Build a plot data object from GeoJSON properties
+                const plotData = {
+                    uid: props.uid,
+                    plot_id: props.uid || `Plot ${props.plotno_inf}`,
+                    plotno_inf: props.plotno_inf,
+                    industry_name: props.industrial || props.industri_1 || 'N/A',
+                    industry_type: props.plot_type || 'N/A',
+                    district: props.district || props.district_i || 'N/A',
+                    location: props.location || 'N/A',
+                    sector: props.sector_inf || 'N/A',
+                    status: status,
+                    status_label: STATUS_LABELS[status] || status,
+                    total_area: props.total_area || 0,
+                    premium_base: props.premium_ba || 0,
+                    additional_premium: props.addi_premi || 0,
+                    total_premium: props.total_prem || 0,
+                    corner_plot: props.corner_plo,
+                    category: props.category_i || 'N/A',
+                    reservation: props.reservatio,
+                    plot_municipality: props.plot_munci,
+                    // Get center coordinate for satellite imagery
+                    center_lng: toLonLat(evt.coordinate)[0],
+                    center_lat: toLonLat(evt.coordinate)[1],
+                };
+
+                onPlotSelect(plotData);
+                overlayRef.current.setPosition(evt.coordinate);
+                popupRef.current.innerHTML = `
+                    <div style="padding: 10px; background: #1e293b; border-radius: 8px; border: 1px solid #334155; min-width: 180px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                            <strong style="color: #f1f5f9; font-size: 13px;">${plotData.plot_id}</strong>
+                            <span style="background: ${statusColor}; color: white; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: 600;">${plotData.status_label}</span>
                         </div>
-                    `;
-                }
+                        <div style="color: #94a3b8; font-size: 11px;">${plotData.industry_name}</div>
+                        <div style="color: #64748b; font-size: 10px; margin-top: 2px;">${plotData.district} • Plot ${plotData.plotno_inf || 'N/A'}</div>
+                        ${plotData.total_area ? `<div style="color: #64748b; font-size: 10px;">Area: ${plotData.total_area.toLocaleString()} sqm</div>` : ''}
+                    </div>
+                `;
             } else {
                 overlayRef.current.setPosition(undefined);
             }
@@ -192,26 +311,28 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
         map.on('pointermove', (evt) => {
             if (drawInteractionRef.current) return;
             const pixel = map.getEventPixel(evt.originalEvent);
-            const hit = map.hasFeatureAtPixel(pixel);
 
-            map.getTargetElement().style.cursor = hit ? 'pointer' : '';
+            const feature = map.forEachFeatureAtPixel(pixel, (f) => f, {
+                layerFilter: (layer) => layer.get('name') === 'geojson-plots'
+            });
 
-            // Handle hover tooltip
-            const feature = map.forEachFeatureAtPixel(pixel, (f) => f);
+            map.getTargetElement().style.cursor = feature ? 'pointer' : '';
 
             if (feature) {
-                const plotData = feature.get('plotData');
-                if (plotData) {
-                    hoverOverlayRef.current.setPosition(evt.coordinate);
-                    hoverTooltipRef.current.innerHTML = `
-                        <div style="font-weight:600;">${plotData.plot_id}</div>
-                        <div style="color:#94a3b8;">${plotData.industry_name}</div>
-                        ${plotData.status === 'violation' ? '<div style="color:#ef4444; margin-top:2px;">⚠️ Violation</div>' : ''}
-                    `;
-                    hoverTooltipRef.current.style.display = 'block';
-                } else {
-                    hoverOverlayRef.current.setPosition(undefined);
-                }
+                const props = feature.getProperties();
+                const status = props.status_inf || props.status_from_csidc || 'UNAVAILABLE';
+                const statusColor = STATUS_COLORS[status] || '#6b7280';
+                const plotNo = props.plotno_inf || 'N/A';
+                const industryName = props.industrial || props.industri_1 || 'N/A';
+                const district = props.district || '';
+
+                hoverOverlayRef.current.setPosition(evt.coordinate);
+                hoverTooltipRef.current.innerHTML = `
+                    <div style="font-weight:600; margin-bottom: 2px;">Plot ${plotNo} <span style="color:${statusColor};">●</span></div>
+                    <div style="color:#94a3b8;">${industryName}</div>
+                    <div style="color:#64748b; font-size: 10px;">${district}</div>
+                `;
+                hoverTooltipRef.current.style.display = 'block';
             } else {
                 hoverOverlayRef.current.setPosition(undefined);
             }
@@ -235,60 +356,33 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
         };
     }, []);
 
-    // Update plots on map
+    // Update GeoJSON layer style when selection or showAllotment changes
     useEffect(() => {
-        if (!vectorSourceRef.current || !plots) return;
+        if (geoJsonLayerRef.current) {
+            geoJsonLayerRef.current.setStyle((feature, resolution) => createGeoJsonStyle(feature, resolution));
+        }
+    }, [createGeoJsonStyle]);
 
-        vectorSourceRef.current.clear();
+    // Handle filter changes - show/hide features based on status
+    useEffect(() => {
+        if (!geoJsonSourceRef.current) return;
 
-        plots.forEach((plot) => {
-            try {
-                // Create point feature for each plot
-                const coords = fromLonLat([plot.center_lng, plot.center_lat]);
+        // Use the layer's style function to filter visually
+        if (geoJsonLayerRef.current) {
+            geoJsonLayerRef.current.setStyle((feature, resolution) => {
+                const props = feature.getProperties();
+                const status = props.status_inf || props.status_from_csidc || 'UNAVAILABLE';
 
-                const feature = new Feature({
-                    geometry: new Point(coords),
-                    plotData: plot
-                });
-
-                vectorSourceRef.current.addFeature(feature);
-
-                // If coordinates exist, add polygon
-                if (plot.coordinates) {
-                    const polygonCoords = JSON.parse(plot.coordinates);
-                    if (polygonCoords && polygonCoords.length > 0) {
-                        const transformedCoords = polygonCoords.map(coord => fromLonLat(coord));
-                        const polygonFeature = new Feature({
-                            geometry: new Polygon([transformedCoords]),
-                            plotData: plot,
-                            isPolygon: true
-                        });
-                        vectorSourceRef.current.addFeature(polygonFeature);
-
-                        // Add Encroachment Overlay if exists
-                        if (plot.encroachment_coordinates) {
-                            try {
-                                const encCoords = JSON.parse(plot.encroachment_coordinates);
-                                if (encCoords && encCoords.length > 0) {
-                                    const trEncCoords = encCoords.map(c => fromLonLat(c));
-                                    const encFeature = new Feature({
-                                        geometry: new Polygon([trEncCoords]),
-                                        plotData: plot,
-                                        isEncroachmentOverlay: true
-                                    });
-                                    vectorSourceRef.current.addFeature(encFeature);
-                                }
-                            } catch (e) {
-                                console.warn("Error parsing encroachment:", e);
-                            }
-                        }
+                if (filter && filter !== 'all') {
+                    if (filter !== status) {
+                        return null; // Hide this feature
                     }
                 }
-            } catch (e) {
-                console.warn('Error adding plot:', plot.plot_id, e);
-            }
-        });
-    }, [plots]);
+
+                return createGeoJsonStyle(feature, resolution);
+            });
+        }
+    }, [filter, createGeoJsonStyle]);
 
     // Handle drawing mode toggle
     useEffect(() => {
@@ -454,67 +548,6 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
         }
     }, [encroachmentBoundary, isDrawing]);
 
-    // Create style for plot features
-    const createPlotStyle = (feature) => {
-        if (feature.get('isEncroachmentOverlay')) {
-            return new Style({
-                stroke: new Stroke({
-                    color: '#ef4444', // Red-500
-                    width: 2,
-                    lineDash: [5, 5]
-                }),
-                fill: new Fill({
-                    color: 'rgba(239, 68, 68, 0.15)' // Red tint
-                }),
-                text: new Text({
-                    text: '⚠️ Encroachment (AI)',
-                    font: 'bold 10px sans-serif',
-                    fill: new Fill({ color: '#ef4444' }),
-                    stroke: new Stroke({ color: '#ffffff', width: 3 }),
-                    overflow: true,
-                    offsetY: -10
-                })
-            });
-        }
-
-        const plotData = feature.get('plotData');
-        const isPolygon = feature.get('isPolygon');
-        const status = plotData?.status || 'compliant';
-        const color = STATUS_COLORS[status];
-        const isSelected = selectedPlot?.id === plotData?.id;
-
-        if (isPolygon) {
-            return showAllotment ? new Style({
-                stroke: new Stroke({
-                    color: isSelected ? '#ffffff' : color,
-                    width: isSelected ? 3 : 2
-                }),
-                fill: new Fill({
-                    color: color + (isSelected ? '40' : '20')
-                })
-            }) : null;
-        }
-
-        // Point style
-        return new Style({
-            image: new CircleStyle({
-                radius: isSelected ? 12 : 8,
-                fill: new Fill({ color }),
-                stroke: new Stroke({
-                    color: isSelected ? '#ffffff' : '#1e293b',
-                    width: isSelected ? 3 : 2
-                })
-            }),
-            text: plotData?.drone_verification_required ? new Style({
-                text: new Text({
-                    text: '🚁',
-                    font: '12px sans-serif',
-                    offsetY: -20
-                })
-            }).getText() : null
-        });
-    };
-
     // Toggle layers
     const toggleLayer = (layerName) => {
         if (!mapInstanceRef.current) return;
@@ -527,13 +560,6 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
         });
         setActiveLayer(layerName);
     };
-
-    // Refresh vector layer style
-    useEffect(() => {
-        if (vectorSourceRef.current) {
-            vectorSourceRef.current.changed();
-        }
-    }, [selectedPlot, showAllotment]);
 
     return (
         <div className="map-container">
@@ -550,7 +576,29 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
                 </div>
             )}
 
-            {/* Custom Map Zoom Controls (Top Right) */}
+            {/* Feature Count Badge */}
+            <div style={{
+                position: 'absolute',
+                top: '16px',
+                right: '16px',
+                background: 'rgba(15, 23, 42, 0.9)',
+                color: '#f1f5f9',
+                padding: '6px 12px',
+                borderRadius: '8px',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                border: '1px solid rgba(255,255,255,0.1)',
+                backdropFilter: 'blur(8px)',
+                zIndex: 100,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+            }}>
+                <span style={{ color: '#10b981' }}>●</span>
+                {featureCount.toLocaleString()} Real Plots Loaded
+            </div>
+
+            {/* Custom Map Zoom Controls */}
             <div className="map-zoom-controls" style={{
                 position: 'absolute',
                 top: '16px',
@@ -619,22 +667,21 @@ const MapComponent = ({ plots, onPlotSelect, selectedPlot, isDrawing, onEncroach
 
             {/* Legend */}
             <div className="map-legend">
-                <div className="legend-title">Plot Status</div>
+                <div className="legend-title">Plot Status (CSIDC)</div>
                 <div className="legend-item">
-                    <div className="legend-color compliant"></div>
-                    <span>Compliant</span>
+                    <div className="legend-color" style={{ background: '#10b981' }}></div>
+                    <span>Available</span>
                 </div>
                 <div className="legend-item">
-                    <div className="legend-color violation"></div>
-                    <span>Violation</span>
+                    <div className="legend-color" style={{ background: '#ef4444' }}></div>
+                    <span>Allotted</span>
                 </div>
                 <div className="legend-item">
-                    <div className="legend-color underutilized"></div>
-                    <span>Underutilized</span>
+                    <div className="legend-color" style={{ background: '#f59e0b' }}></div>
+                    <span>Unavailable</span>
                 </div>
-                <div className="legend-item" style={{ marginTop: '8px', borderTop: '1px solid var(--border-color)', paddingTop: '8px' }}>
-                    <span>🚁</span>
-                    <span>Drone Required</span>
+                <div className="legend-item" style={{ marginTop: '8px', borderTop: '1px solid var(--border-color)', paddingTop: '8px', fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                    Source: cggis.cgstate.gov.in
                 </div>
             </div>
         </div>
