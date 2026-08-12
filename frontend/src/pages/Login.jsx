@@ -44,9 +44,9 @@ const Login = () => {
                         </div>
                     </div>
 
-                    <h1 className="login-title">CSIDC Land Monitoring</h1>
+                    <h1 className="login-title">GeoProof</h1>
                     <p className="login-subtitle">
-                        Automated Compliance Monitoring System
+                        Infrastructure Reality Engine
                     </p>
 
                     {error && <div className="login-error">{error}</div>}

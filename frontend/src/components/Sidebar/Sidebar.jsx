@@ -20,11 +20,11 @@ const Sidebar = () => {
             <aside className="sidebar">
                 <div className="sidebar-header">
                     <div className="sidebar-logo" style={{ background: 'transparent' }}>
-                        <img src="/logo.png" alt="CSIDC Logo" style={{ width: '40px', height: '40px' }} />
+                        <img src="/logo.png" alt="GeoProof Logo" style={{ width: '40px', height: '40px' }} />
                     </div>
                     <div>
-                        <div className="sidebar-title">CSIDC</div>
-                        <div className="sidebar-subtitle">Land Monitoring</div>
+                        <div className="sidebar-title">GeoProof</div>
+                        <div className="sidebar-subtitle">Reality Engine</div>
                     </div>
                 </div>
 
