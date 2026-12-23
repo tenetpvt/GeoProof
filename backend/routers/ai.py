@@ -21,17 +21,17 @@ router = APIRouter(
 
 class PlotData(BaseModel):
     plot_id: str
-    status: str
-    industry_name: str
+    status: str = "compliant"
+    industry_name: str = "Industrial Unit"
     industry_type: Optional[str] = None
     industrial_area: Optional[str] = None
     sector: Optional[str] = None
-    allotted_area_sqm: float
-    used_area_sqm: float
-    utilization_percentage: float
-    lease_paid: bool
-    water_charges_paid: bool
-    other_dues_clear: bool
+    allotted_area_sqm: float = 0.0
+    used_area_sqm: float = 0.0
+    utilization_percentage: float = 0.0
+    lease_paid: bool = True
+    water_charges_paid: bool = True
+    other_dues_clear: bool = True
     last_inspection_date: Optional[str] = None
     allotment_date: Optional[str] = None
 
@@ -47,30 +47,48 @@ def _get_plot_violations(db: Session, plot_db_id: int) -> list:
     violations = db.query(models.Violation).filter(
         models.Violation.plot_id == plot_db_id
     ).order_by(models.Violation.detected_date.desc()).all()
-    
-    return [{
-        "violation_type": v.violation_type.value if v.violation_type else "unknown",
-        "description": v.description or "",
-        "severity": v.severity.value if v.severity else "unknown",
-        "resolution_status": v.resolution_status.value if v.resolution_status else "unresolved",
-        "affected_area_sqm": v.affected_area_sqm or 0,
-        "detected_date": str(v.detected_date) if v.detected_date else "N/A",
-        "encroachment_boundary": v.encroachment_boundary
-    } for v in violations]
+
+    results = []
+    for v in violations:
+        vtype = v.violation_type.value if v.violation_type else "unknown"
+        if v.affected_area_sqm and v.affected_area_sqm > 250:
+            severity = "critical"
+        elif vtype in ("encroachment", "unauthorized_construction"):
+            severity = "high"
+        else:
+            severity = "medium"
+
+        results.append({
+            "violation_type": vtype,
+            "description": v.description or "",
+            "severity": severity,
+            "resolution_status": "resolved" if v.is_resolved else "unresolved",
+            "affected_area_sqm": v.affected_area_sqm or 0,
+            "detected_date": str(v.detected_date) if v.detected_date else "N/A",
+            "encroachment_boundary": v.encroachment_boundary
+        })
+    return results
 
 
 def _get_plot_verifications(db: Session, plot_db_id: int) -> list:
-    """Fetch field verifications for a plot."""
-    verifications = db.query(models.FieldVerification).filter(
-        models.FieldVerification.plot_id == plot_db_id
-    ).order_by(models.FieldVerification.scheduled_date.desc()).limit(5).all()
-    
+    """Fetch field verifications for a plot by joining DroneDispatch."""
+    rows = (
+        db.query(models.FieldVerification, models.DroneDispatch)
+        .join(models.DroneDispatch, models.FieldVerification.dispatch_id == models.DroneDispatch.id)
+        .filter(models.DroneDispatch.plot_id == plot_db_id)
+        .order_by(models.FieldVerification.created_at.desc())
+        .limit(5)
+        .all()
+    )
+
     return [{
-        "verdict": v.verdict or "pending",
-        "scheduled_date": str(v.scheduled_date) if v.scheduled_date else "N/A",
-        "findings": v.findings or "",
-        "status": v.status.value if v.status else "unknown"
-    } for v in verifications]
+        "verdict": fv.result.value if fv.result else "pending",
+        "scheduled_date": str(dispatch.scheduled_date) if dispatch.scheduled_date else str(fv.created_at),
+        "findings": fv.findings or "",
+        "status": dispatch.status.value if dispatch.status else "unknown",
+        "encroachment_area_sqm": fv.encroachment_area_sqm,
+        "unauthorized_structures": fv.unauthorized_structures,
+    } for fv, dispatch in rows]
 
 
 def _get_area_stats(db: Session, industrial_area: str) -> dict:
@@ -111,18 +129,46 @@ def _find_plot(db: Session, plot_id: str):
     return db.query(models.Plot).filter(models.Plot.plot_id == plot_id).first()
 
 
+def _get_latest_satellite_scan(db: Session, plot_db_id: int) -> Optional[dict]:
+    scan = (
+        db.query(models.SatelliteScan)
+        .filter(models.SatelliteScan.plot_id == plot_db_id)
+        .order_by(models.SatelliteScan.scanned_at.desc())
+        .first()
+    )
+    if not scan:
+        return None
+    return {
+        "id": scan.id,
+        "acquisition_date": scan.acquisition_date,
+        "reality_score": scan.reality_score,
+        "verdict": scan.verdict,
+        "confidence": scan.confidence,
+        "built_up_pct": scan.built_up_pct,
+        "baseline_built_pct": scan.baseline_built_pct,
+        "vegetation_pct": scan.vegetation_pct,
+        "baseline_ndvi": scan.baseline_ndvi,
+        "recent_ndvi": scan.recent_ndvi,
+        "baseline_ndbi": scan.baseline_ndbi,
+        "recent_ndbi": scan.recent_ndbi,
+        "perimeter_built_delta": scan.perimeter_built_delta,
+    }
+
+
 @router.post("/analyze")
 async def analyze_plot(data: PlotData, db: Session = Depends(get_db)):
-    """Get an enriched risk summary from Gemini with violation + verification context."""
+    """Get an enriched risk summary from Gemini with violation, verification, and satellite context."""
     plot = _find_plot(db, data.plot_id)
     
     violations = []
     verifications = []
+    sat_scan = None
     if plot:
         violations = _get_plot_violations(db, plot.id)
         verifications = _get_plot_verifications(db, plot.id)
+        sat_scan = _get_latest_satellite_scan(db, plot.id)
     
-    result = analyze_plot_risk(data.dict(), violations, verifications)
+    result = analyze_plot_risk(data.dict(), violations, verifications, sat_scan)
     return {"summary": result}
 
 
@@ -137,6 +183,7 @@ async def draft_notice(data: PlotData):
 async def chat(request: ChatRequest, db: Session = Depends(get_db)):
     """Chat with enriched plot data context."""
     violations = None
+    sat_scan = None
     context = request.context or {}
     
     # If plot_id provided, fetch full context from DB
@@ -144,6 +191,7 @@ async def chat(request: ChatRequest, db: Session = Depends(get_db)):
         plot = _find_plot(db, request.plot_id)
         if plot:
             violations = _get_plot_violations(db, plot.id)
+            sat_scan = _get_latest_satellite_scan(db, plot.id)
             # Enrich context with DB data
             context.update({
                 "plot_id": plot.plot_id,
@@ -161,7 +209,7 @@ async def chat(request: ChatRequest, db: Session = Depends(get_db)):
                 "last_inspection_date": str(plot.last_inspection_date) if plot.last_inspection_date else None,
             })
     
-    result = chat_with_data(request.history, request.query, context, violations)
+    result = chat_with_data(request.history, request.query, context, violations, sat_scan)
     return {"response": result}
 
 
@@ -172,11 +220,13 @@ async def detect_plot_anomalies(data: PlotData, db: Session = Depends(get_db)):
     
     violations = []
     area_stats = {}
+    sat_scan = None
     if plot:
         violations = _get_plot_violations(db, plot.id)
         area_stats = _get_area_stats(db, plot.industrial_area)
+        sat_scan = _get_latest_satellite_scan(db, plot.id)
     
-    result = detect_anomalies(data.dict(), violations, area_stats)
+    result = detect_anomalies(data.dict(), violations, area_stats, sat_scan)
     return result
 
 
@@ -187,11 +237,13 @@ async def get_recommendations(data: PlotData, db: Session = Depends(get_db)):
     
     violations = []
     verifications = []
+    sat_scan = None
     if plot:
         violations = _get_plot_violations(db, plot.id)
         verifications = _get_plot_verifications(db, plot.id)
+        sat_scan = _get_latest_satellite_scan(db, plot.id)
     
-    result = generate_recommendations(data.dict(), violations, verifications)
+    result = generate_recommendations(data.dict(), violations, verifications, sat_scan)
     return result
 
 
