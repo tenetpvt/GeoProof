@@ -2,6 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from datetime import datetime
+import json
+import math
 
 from database import get_db
 import models
@@ -9,6 +11,22 @@ import schemas
 from auth import get_current_user, require_role
 
 router = APIRouter(prefix="/plots", tags=["Plots"])
+
+
+def _generate_box_polygon(center_lat: float, center_lng: float, area_sqm: float) -> str:
+    """Build a rectangular polygon around center coordinates sized to area_sqm."""
+    side_m = math.sqrt(max(area_sqm or 1000.0, 100.0))
+    half_lat = (side_m / 2.0) / 111000.0
+    cos_lat = max(math.cos(math.radians(center_lat)), 0.1)
+    half_lng = (side_m / 2.0) / (111000.0 * cos_lat)
+    coords = [
+        [round(center_lng - half_lng, 7), round(center_lat - half_lat, 7)],
+        [round(center_lng + half_lng, 7), round(center_lat - half_lat, 7)],
+        [round(center_lng + half_lng, 7), round(center_lat + half_lat, 7)],
+        [round(center_lng - half_lng, 7), round(center_lat + half_lat, 7)],
+        [round(center_lng - half_lng, 7), round(center_lat - half_lat, 7)],
+    ]
+    return json.dumps(coords)
 
 @router.get("/", response_model=List[schemas.PlotListResponse])
 async def list_plots(
@@ -32,14 +50,34 @@ async def list_plots(
     
     return query.offset(skip).limit(limit).all()
 
+@router.get("/index", response_model=List[schemas.PlotSummaryIndex])
+async def get_plots_index(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    """Lightweight index of all plots (without polygon geometry) for map lookup."""
+    return db.query(models.Plot).all()
+
 @router.get("/areas", response_model=List[str])
 async def get_industrial_areas(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
     """Get list of all industrial areas"""
-    areas = db.query(models.Plot.industrial_area).distinct().all()
-    return [area[0] for area in areas]
+    areas = db.query(models.Plot.industrial_area).distinct().order_by(models.Plot.industrial_area).all()
+    return [area[0] for area in areas if area[0]]
+
+@router.get("/by-code/{plot_code}", response_model=schemas.PlotResponse)
+async def get_plot_by_code(
+    plot_code: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    """Get single plot details by string plot_id (e.g., IA-1407)."""
+    plot = db.query(models.Plot).filter(models.Plot.plot_id == plot_code).first()
+    if not plot:
+        raise HTTPException(status_code=404, detail="Plot not found")
+    return plot
 
 @router.get("/{plot_id}", response_model=schemas.PlotResponse)
 async def get_plot(
@@ -63,7 +101,22 @@ async def create_plot(
     if db.query(models.Plot).filter(models.Plot.plot_id == plot.plot_id).first():
         raise HTTPException(status_code=400, detail="Plot ID already exists")
     
-    db_plot = models.Plot(**plot.dict())
+    plot_data = plot.dict()
+    if not plot_data.get("coordinates"):
+        plot_data["coordinates"] = _generate_box_polygon(
+            plot_data["center_lat"], plot_data["center_lng"], plot_data["allotted_area_sqm"]
+        )
+    if not plot_data.get("allotment_date"):
+        plot_data["allotment_date"] = datetime.utcnow()
+    if plot_data.get("status"):
+        plot_data["status"] = models.PlotStatus(plot_data["status"].value)
+    else:
+        plot_data["status"] = models.PlotStatus.COMPLIANT
+
+    db_plot = models.Plot(
+        **plot_data,
+        drone_verification_required=(plot_data["status"] == models.PlotStatus.VIOLATION)
+    )
     db.add(db_plot)
     db.commit()
     db.refresh(db_plot)
