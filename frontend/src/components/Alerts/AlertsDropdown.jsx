@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Bell, X, CheckCheck } from 'lucide-react';
 import api from '../../api/axios';
 
 const AlertsDropdown = () => {
@@ -10,6 +11,8 @@ const AlertsDropdown = () => {
     useEffect(() => {
         fetchAlerts();
         fetchUnreadCount();
+        const interval = setInterval(fetchUnreadCount, 45000);
+        return () => clearInterval(interval);
     }, []);
 
     useEffect(() => {
@@ -40,11 +43,16 @@ const AlertsDropdown = () => {
         }
     };
 
+    const handleToggle = () => {
+        if (!isOpen) fetchAlerts();
+        setIsOpen(prev => !prev);
+    };
+
     const handleMarkAllRead = async () => {
         try {
             await api.patch('/alerts/mark-all-read');
             setUnreadCount(0);
-            setAlerts(alerts.map(a => ({ ...a, is_read: true })));
+            setAlerts(prev => prev.map(a => ({ ...a, is_read: true })));
         } catch (error) {
             console.error('Failed to mark all read:', error);
         }
@@ -53,95 +61,79 @@ const AlertsDropdown = () => {
     const handleDismiss = async (alertId) => {
         try {
             await api.patch(`/alerts/${alertId}/dismiss`);
-            setAlerts(alerts.filter(a => a.id !== alertId));
-            if (unreadCount > 0) setUnreadCount(prev => prev - 1);
+            const target = alerts.find(a => a.id === alertId);
+            setAlerts(prev => prev.filter(a => a.id !== alertId));
+            if (target && !target.is_read && unreadCount > 0) {
+                setUnreadCount(prev => prev - 1);
+            }
         } catch (error) {
             console.error('Failed to dismiss alert:', error);
         }
     };
 
-    const getSeverityIcon = (severity) => {
-        const icons = {
-            critical: '🚨',
-            high: '⚠️',
-            medium: 'ℹ️',
-            low: '📝'
-        };
-        return icons[severity] || 'ℹ️';
+    const getLedClass = (severity) => {
+        if (severity === 'critical' || severity === 'high') return 'red';
+        if (severity === 'medium') return 'amber';
+        return 'green';
     };
 
     const formatTime = (dateStr) => {
         const date = new Date(dateStr);
-        const now = new Date();
-        const diff = now - date;
+        const diff = Date.now() - date.getTime();
         const hours = Math.floor(diff / (1000 * 60 * 60));
         const days = Math.floor(hours / 24);
-
-        if (days > 0) return `${days}d ago`;
-        if (hours > 0) return `${hours}h ago`;
-        return 'Just now';
+        if (days > 0) return `${days}D AGO`;
+        if (hours > 0) return `${hours}H AGO`;
+        return 'NOW';
     };
 
     return (
         <div className="alerts-dropdown" ref={dropdownRef}>
             <button
-                className="alerts-trigger"
-                onClick={() => setIsOpen(!isOpen)}
+                type="button"
+                className={`alert-pill-btn ${unreadCount > 0 ? 'has-alerts' : ''}`}
+                onClick={handleToggle}
+                aria-label="Open alerts"
             >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                </svg>
-                {unreadCount > 0 && (
-                    <span className="alerts-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>
-                )}
+                <span className={`led ${unreadCount > 0 ? 'red pulse' : 'green'}`} />
+                <Bell size={13} />
+                <span>{unreadCount > 0 ? `${unreadCount} ALERTS` : 'NOMINAL'}</span>
             </button>
 
             {isOpen && (
-                <div className="alerts-panel animate-fade-in">
+                <div className="alerts-panel">
                     <div className="alerts-header">
-                        <h4 style={{ fontSize: '0.9375rem' }}>Notifications</h4>
+                        <span className="micro-label" style={{ color: 'var(--text-primary)' }}>
+                            Signal Log ({alerts.length})
+                        </span>
                         {unreadCount > 0 && (
-                            <button
-                                className="btn btn-sm btn-secondary"
-                                onClick={handleMarkAllRead}
-                            >
-                                Mark all read
+                            <button className="btn btn-sm btn-secondary" onClick={handleMarkAllRead}>
+                                <CheckCheck size={13} />
+                                Ack All
                             </button>
                         )}
                     </div>
 
                     <div className="alerts-list">
                         {alerts.length === 0 ? (
-                            <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                                No notifications
+                            <div className="empty-log">
+                                <span className="micro-label">No Active Alerts</span>
                             </div>
                         ) : (
                             alerts.map(alert => (
-                                <div
-                                    key={alert.id}
-                                    className={`alert-item ${!alert.is_read ? 'unread' : ''}`}
-                                >
-                                    <div className={`alert-icon ${alert.severity}`}>
-                                        {getSeverityIcon(alert.severity)}
-                                    </div>
-                                    <div className="alert-content">
+                                <div key={alert.id} className={`alert-item ${!alert.is_read ? 'unread' : ''}`}>
+                                    <span className={`led ${getLedClass(alert.severity)}`} style={{ marginTop: 5 }} />
+                                    <div style={{ flex: 1, minWidth: 0 }}>
                                         <div className="alert-title">{alert.title}</div>
                                         <div className="alert-message">{alert.message}</div>
-                                        <div className="alert-time">{formatTime(alert.created_at)}</div>
+                                        <div className="alert-time">{formatTime(alert.created_at)} · {(alert.severity || 'info').toUpperCase()}</div>
                                     </div>
                                     <button
-                                        className="btn btn-icon btn-secondary btn-sm"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleDismiss(alert.id);
-                                        }}
-                                        title="Dismiss"
+                                        className="btn btn-ghost btn-icon btn-sm"
+                                        onClick={() => handleDismiss(alert.id)}
+                                        title="Dismiss alert"
                                     >
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                            <line x1="18" y1="6" x2="6" y2="18" />
-                                            <line x1="6" y1="6" x2="18" y2="18" />
-                                        </svg>
+                                        <X size={13} />
                                     </button>
                                 </div>
                             ))
