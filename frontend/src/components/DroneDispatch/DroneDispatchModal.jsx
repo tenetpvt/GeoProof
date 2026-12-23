@@ -25,16 +25,16 @@ const DroneDispatchModal = ({ isOpen, onClose, plot, onDispatched }) => {
     };
 
     const surveyTypes = [
-        { value: 'quick', label: '⚡ Quick Flyover', time: '~10 min', desc: 'Basic visual inspection' },
-        { value: 'detailed', label: '🔍 Detailed Survey', time: '~30 min', desc: 'High-res imagery + boundary analysis' },
-        { value: 'full_3d', label: '🏗️ Full 3D Mapping', time: '~2 hours', desc: '3D model + volumetric analysis' }
+        { value: 'quick', label: 'Quick Flyover', time: '~10 MIN', desc: 'Visual perimeter sweep' },
+        { value: 'detailed', label: 'Detailed Survey', time: '~30 MIN', desc: 'Orthomosaic + bounds check' },
+        { value: 'full_3d', label: 'Full 3D Mapping', time: '~2 HRS', desc: 'Volumetric & roof survey' }
     ];
 
     const priorities = [
-        { value: 'low', label: 'Low', color: '#10b981' },
-        { value: 'medium', label: 'Medium', color: '#3b82f6' },
-        { value: 'high', label: 'High', color: '#f59e0b' },
-        { value: 'critical', label: 'Critical', color: '#ef4444' }
+        { value: 'low', label: 'LOW', color: 'var(--led-green)' },
+        { value: 'medium', label: 'MED', color: 'var(--led-blue)' },
+        { value: 'high', label: 'HIGH', color: 'var(--led-amber)' },
+        { value: 'critical', label: 'CRIT', color: 'var(--led-red)' }
     ];
 
     const simulationSteps = [
@@ -59,8 +59,17 @@ const DroneDispatchModal = ({ isOpen, onClose, plot, onDispatched }) => {
         try {
             const scheduledDateTime = `${formData.scheduled_date || getDefaultDate()}T${formData.scheduled_time}:00`;
 
+            let targetPlotId = plot.id;
+            if (!targetPlotId && plot.plot_id) {
+                const lookup = await api.get(`/plots/by-code/${encodeURIComponent(plot.plot_id)}`);
+                targetPlotId = lookup.data.id;
+            }
+            if (!targetPlotId) {
+                throw new Error('Plot record not found in backend database.');
+            }
+
             await api.post('/drone/dispatch', {
-                plot_id: plot.id,
+                plot_id: targetPlotId,
                 scheduled_date: scheduledDateTime,
                 priority: formData.priority,
                 survey_type: formData.survey_type,
