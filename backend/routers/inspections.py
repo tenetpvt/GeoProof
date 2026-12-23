@@ -15,7 +15,7 @@ router = APIRouter(
 )
 
 
-def compute_priority_score(plot, violation_count: int, days_since_inspection: int, start_date: datetime, db: Session) -> dict:
+def compute_priority_score(plot, violation_count: int, days_since_inspection: int, start_date: datetime, bills: List[models.UtilityBill]) -> dict:
     """
     Compute a priority score (0-100) for inspection scheduling.
     Higher = more urgent.
@@ -65,9 +65,6 @@ def compute_priority_score(plot, violation_count: int, days_since_inspection: in
 
     # 5. Electricity Consumption Anomaly (0-35) - Critical Indicator
     # Check for sudden drop in consumption (e.g. shutdown)
-    bills = db.query(models.UtilityBill).filter(
-        models.UtilityBill.plot_id == plot.id
-    ).order_by(models.UtilityBill.billing_month.desc()).all()
 
     if bills and len(bills) >= 6:
         recent_3 = bills[:3]
@@ -135,12 +132,25 @@ async def get_inspection_schedule(
     plots = query.all()
     now = datetime.utcnow()
 
+    # Bulk fetch violation counts to prevent N+1 query problem
+    violation_counts = dict(
+        db.query(models.Violation.plot_id, func.count(models.Violation.id))
+        .group_by(models.Violation.plot_id)
+        .all()
+    )
+
+    # Bulk fetch utility bills to prevent N+1 query problem
+    all_bills = db.query(models.UtilityBill).order_by(models.UtilityBill.billing_month.desc()).all()
+    bills_by_plot = {}
+    for b in all_bills:
+        if b.plot_id not in bills_by_plot:
+            bills_by_plot[b.plot_id] = []
+        bills_by_plot[b.plot_id].append(b)
+
     schedule = []
     for plot in plots:
-        # Count violations
-        violation_count = db.query(func.count(models.Violation.id)).filter(
-            models.Violation.plot_id == plot.id
-        ).scalar() or 0
+        # Get pre-computed violation count
+        violation_count = violation_counts.get(plot.id, 0)
 
         # Days since last inspection
         if plot.last_inspection_date:
@@ -148,7 +158,7 @@ async def get_inspection_schedule(
         else:
             days_since = 999  # Never inspected
 
-        priority = compute_priority_score(plot, violation_count, days_since, now, db)
+        priority = compute_priority_score(plot, violation_count, days_since, now, bills_by_plot.get(plot.id, []))
 
         if urgency and priority["urgency"] != urgency:
             continue
