@@ -62,35 +62,44 @@ async def get_stats_by_area(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
-    """Get statistics grouped by industrial area"""
-    areas = db.query(models.Plot.industrial_area).distinct().all()
+    """Get statistics grouped by industrial area in a single aggregated query"""
+    rows = (
+        db.query(
+            models.Plot.industrial_area,
+            models.Plot.status,
+            func.count(models.Plot.id)
+        )
+        .group_by(models.Plot.industrial_area, models.Plot.status)
+        .all()
+    )
+
+    stats_map = {}
+    for area_name, status, count in rows:
+        name = area_name or "Unknown"
+        if name not in stats_map:
+            stats_map[name] = {
+                "area_name": name,
+                "total_plots": 0,
+                "compliant": 0,
+                "violations": 0,
+                "underutilized": 0,
+            }
+        stats_map[name]["total_plots"] += count
+        status_val = status.value if hasattr(status, "value") else str(status)
+        if status_val == "compliant":
+            stats_map[name]["compliant"] += count
+        elif status_val == "violation":
+            stats_map[name]["violations"] += count
+        elif status_val == "underutilized":
+            stats_map[name]["underutilized"] += count
+
     result = []
-    
-    for area_tuple in areas:
-        area_name = area_tuple[0]
-        total = db.query(models.Plot).filter(models.Plot.industrial_area == area_name).count()
-        compliant = db.query(models.Plot).filter(
-            models.Plot.industrial_area == area_name,
-            models.Plot.status == "compliant"
-        ).count()
-        violations = db.query(models.Plot).filter(
-            models.Plot.industrial_area == area_name,
-            models.Plot.status == "violation"
-        ).count()
-        underutilized = db.query(models.Plot).filter(
-            models.Plot.industrial_area == area_name,
-            models.Plot.status == "underutilized"
-        ).count()
-        
-        result.append({
-            "area_name": area_name,
-            "total_plots": total,
-            "compliant": compliant,
-            "violations": violations,
-            "underutilized": underutilized,
-            "compliance_rate": round((compliant / total * 100) if total > 0 else 0, 2)
-        })
-    
+    for entry in stats_map.values():
+        total = entry["total_plots"]
+        entry["compliance_rate"] = round((entry["compliant"] / total * 100) if total > 0 else 0, 2)
+        result.append(entry)
+
+    result.sort(key=lambda x: x["total_plots"], reverse=True)
     return result
 
 @router.get("/violation-types")
