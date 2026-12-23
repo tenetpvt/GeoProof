@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { FileText, AlertTriangle, Zap, Download } from 'lucide-react';
 import Sidebar from '../components/Sidebar/Sidebar';
 import AlertsDropdown from '../components/Alerts/AlertsDropdown';
 import { useAuth } from '../context/AuthContext';
@@ -13,7 +14,6 @@ const Reports = () => {
     const [areas, setAreas] = useState([]);
     const [selectedArea, setSelectedArea] = useState('');
     const [loading, setLoading] = useState(true);
-
     const canGenerate = hasRole(['admin', 'analyst']);
 
     useEffect(() => {
@@ -24,12 +24,12 @@ const Reports = () => {
         try {
             const [historyRes, areasRes] = await Promise.all([
                 api.get('/reports/history'),
-                api.get('/plots/areas')
+                api.get('/plots/areas'),
             ]);
             setReportHistory(historyRes.data);
             setAreas(areasRes.data);
-        } catch (error) {
-            console.error('Failed to fetch data:', error);
+        } catch (err) {
+            console.error('Failed to fetch report data:', err);
         } finally {
             setLoading(false);
         }
@@ -38,23 +38,17 @@ const Reports = () => {
     const downloadReport = async (type) => {
         setGenerating(type);
         try {
-            const params = selectedArea ? `?industrial_area=${selectedArea}` : '';
-            const response = await api.post(`/reports/generate/${type}${params}`, {}, {
-                responseType: 'blob'
-            });
-
-            const blob = new Blob([response.data], { type: 'application/pdf' });
-            const url = window.URL.createObjectURL(blob);
+            const params = selectedArea ? `?industrial_area=${encodeURIComponent(selectedArea)}` : '';
+            const res = await api.post(`/reports/generate/${type}${params}`, {}, { responseType: 'blob' });
+            const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
             const link = document.createElement('a');
             link.href = url;
             link.download = `${type}_report_${new Date().toISOString().split('T')[0]}.pdf`;
             link.click();
             window.URL.revokeObjectURL(url);
-
-            fetchData(); // Refresh history
-        } catch (error) {
-            console.error('Failed to generate report:', error);
-            alert('Failed to generate report. Please try again.');
+            fetchData();
+        } catch {
+            alert('Failed to generate report.');
         } finally {
             setGenerating(null);
         }
@@ -63,285 +57,179 @@ const Reports = () => {
     const generateClientReport = async () => {
         setGenerating('client');
         try {
-            // Fetch data for client-side PDF generation
-            const plotsUrl = selectedArea ? `/plots?industrial_area=${selectedArea}` : '/plots';
-            const [plotsRes, analyticsRes] = await Promise.all([
-                api.get(plotsUrl),
-                api.get('/analytics/summary')
-            ]);
-
+            const plotsUrl = selectedArea ? `/plots?industrial_area=${encodeURIComponent(selectedArea)}` : '/plots';
+            const [plotsRes, analyticsRes] = await Promise.all([api.get(plotsUrl), api.get('/analytics/summary')]);
             const doc = new jsPDF();
             const plots = plotsRes.data;
             const analytics = analyticsRes.data;
+            const summary = selectedArea
+                ? {
+                      total_plots: plots.length,
+                      compliant_plots: plots.filter(p => p.status === 'compliant').length,
+                      violation_plots: plots.filter(p => p.status === 'violation').length,
+                      underutilized_plots: plots.filter(p => p.status === 'underutilized').length,
+                      plots_requiring_drone: plots.filter(p => p.drone_verification_required).length,
+                      financial_compliance_rate: analytics.financial_compliance_rate,
+                  }
+                : analytics;
 
-            // Filter analytics if area is selected (calculate from filtered plots)
-            const filteredAnalytics = selectedArea ? {
-                total_plots: plots.length,
-                compliant_plots: plots.filter(p => p.status === 'compliant').length,
-                violation_plots: plots.filter(p => p.status === 'violation').length,
-                underutilized_plots: plots.filter(p => p.status === 'underutilized').length,
-                plots_requiring_drone: plots.filter(p => p.drone_verification_required).length,
-                financial_compliance_rate: analytics.financial_compliance_rate
-            } : analytics;
-
-            // Title
-            doc.setFontSize(20);
-            doc.setTextColor(26, 54, 93);
-            doc.text('CSIDC Land Monitoring Report', 105, 20, { align: 'center' });
-
-            doc.setFontSize(12);
-            doc.setTextColor(100);
-            if (selectedArea) {
-                doc.text(`Area: ${selectedArea}`, 105, 28, { align: 'center' });
-                doc.text(`Generated: ${new Date().toLocaleString('en-IN')}`, 105, 35, { align: 'center' });
-            } else {
-                doc.text(`Generated: ${new Date().toLocaleString('en-IN')}`, 105, 28, { align: 'center' });
-            }
-
-            // Summary section
-            const startY = selectedArea ? 50 : 45;
-            doc.setFontSize(14);
-            doc.setTextColor(0);
-            doc.text('Summary Statistics', 14, startY);
-
-            const summaryData = [
-                ['Total Plots', filteredAnalytics.total_plots?.toString() || '0'],
-                ['Compliant', filteredAnalytics.compliant_plots?.toString() || '0'],
-                ['Violations', filteredAnalytics.violation_plots?.toString() || '0'],
-                ['Underutilized', filteredAnalytics.underutilized_plots?.toString() || '0'],
-                ['Drone Required', filteredAnalytics.plots_requiring_drone?.toString() || '0'],
-                ['Financial Compliance', `${filteredAnalytics.financial_compliance_rate?.toFixed(1) || 0}%`]
-            ];
-
+            doc.setFontSize(18);
+            doc.text('GeoProof Reality Audit Report', 105, 20, { align: 'center' });
+            doc.setFontSize(10);
+            doc.text(`${selectedArea ? `Area: ${selectedArea} · ` : ''}Generated: ${new Date().toLocaleString('en-IN')}`, 105, 27, { align: 'center' });
             doc.autoTable({
-                startY: startY + 5,
+                startY: 36,
                 head: [['Metric', 'Value']],
-                body: summaryData,
-                theme: 'striped',
-                headStyles: { fillColor: [26, 54, 93] }
+                body: [
+                    ['Total Plots', String(summary.total_plots || 0)],
+                    ['Verified Match', String(summary.compliant_plots || 0)],
+                    ['Suspicious', String(summary.violation_plots || 0)],
+                    ['Underutilized', String(summary.underutilized_plots || 0)],
+                    ['Drone Required', String(summary.plots_requiring_drone || 0)],
+                    ['Financial Compliance', `${(summary.financial_compliance_rate || 0).toFixed(1)}%`],
+                ],
+                headStyles: { fillColor: [26, 25, 22] },
             });
-
-            // Plot details
-            doc.addPage();
-            doc.setFontSize(14);
-            doc.text(`Plot Details${selectedArea ? ` - ${selectedArea}` : ''}`, 14, 20);
-
-            const plotData = plots.slice(0, 50).map(p => [
-                p.plot_id,
-                p.industry_name?.substring(0, 20) || '',
-                p.industrial_area,
-                p.status.toUpperCase(),
-                p.drone_verification_required ? 'Yes' : 'No'
-            ]);
-
-            doc.autoTable({
-                startY: 25,
-                head: [['Plot ID', 'Industry', 'Area', 'Status', 'Drone']],
-                body: plotData,
-                theme: 'striped',
-                headStyles: { fillColor: [26, 54, 93] },
-                styles: { fontSize: 8 }
-            });
-
-            // Save
-            const fileName = selectedArea
-                ? `csidc_report_${selectedArea.toLowerCase().replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.pdf`
-                : `csidc_report_${new Date().toISOString().split('T')[0]}.pdf`;
-            doc.save(fileName);
-        } catch (error) {
-            console.error('Failed to generate client report:', error);
-            alert('Failed to generate report');
+            doc.save(`geoproof_summary_${new Date().toISOString().split('T')[0]}.pdf`);
+        } catch {
+            alert('Failed to generate summary.');
         } finally {
             setGenerating(null);
         }
     };
 
-    const formatDate = (dateStr) => {
-        return new Date(dateStr).toLocaleString('en-IN', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-        });
-    };
-
-    if (loading) {
-        return (
-            <div className="app-layout">
-                <Sidebar />
-                <div className="main-content">
-                    <div className="loader" style={{ flex: 1 }}>
-                        <div className="spinner"></div>
-                    </div>
-                </div>
-            </div>
-        );
-    }
-
     return (
         <div className="app-layout">
             <Sidebar />
-
             <div className="main-content">
                 <header className="header">
                     <div className="header-left">
-                        <h1 className="header-title">Reports</h1>
+                        <span className="hardware-screw" />
+                        <h1 className="header-title">CH_03 // Verification Reports</h1>
                     </div>
                     <div className="header-right">
                         <AlertsDropdown />
                     </div>
                 </header>
 
-                <div style={{ padding: 'var(--spacing-lg)', overflowY: 'auto' }}>
-                    {/* Generate Reports */}
-                    <div className="card" style={{ marginBottom: 'var(--spacing-xl)' }}>
-                        <div className="card-header">
-                            <h3 className="card-title">Generate Reports</h3>
-                            {areas.length > 0 && (
+                {loading ? (
+                    <div className="loader" style={{ flex: 1 }}>
+                        <div className="spinner" />
+                        <span>Loading archive...</span>
+                    </div>
+                ) : (
+                    <div className="page-scroll">
+                        <div className="card">
+                            <div className="card-header">
+                                <h3 className="card-title">Report Generator Deck</h3>
                                 <select
                                     className="input"
-                                    style={{ width: 'auto' }}
+                                    style={{ width: 'auto', minWidth: 220 }}
                                     value={selectedArea}
                                     onChange={(e) => setSelectedArea(e.target.value)}
                                 >
-                                    <option value="">All Areas</option>
-                                    {areas.map(area => (
-                                        <option key={area} value={area}>{area}</option>
-                                    ))}
+                                    <option value="">All Industrial Areas</option>
+                                    {areas.map(area => <option key={area} value={area}>{area}</option>)}
                                 </select>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
+                                <div className="stat-bed" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                    <FileText size={20} style={{ color: 'var(--accent)' }} />
+                                    <div>
+                                        <div style={{ fontWeight: 700, fontSize: 14 }}>Reality Match Report</div>
+                                        <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
+                                            Server-generated PDF with parcel verification & utilization breakdowns.
+                                        </p>
+                                    </div>
+                                    <button
+                                        className="btn btn-primary"
+                                        style={{ marginTop: 'auto' }}
+                                        onClick={() => downloadReport('compliance')}
+                                        disabled={!canGenerate || generating === 'compliance'}
+                                    >
+                                        <Download size={13} />
+                                        {generating === 'compliance' ? 'Exporting...' : 'Generate PDF'}
+                                    </button>
+                                </div>
+
+                                <div className="stat-bed" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                    <AlertTriangle size={20} style={{ color: 'var(--led-red)' }} />
+                                    <div>
+                                        <div style={{ fontWeight: 700, fontSize: 14 }}>Violation Summary</div>
+                                        <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
+                                            Detailed discrepancy ledger of encroachments and unresolved flags.
+                                        </p>
+                                    </div>
+                                    <button
+                                        className="btn btn-danger"
+                                        style={{ marginTop: 'auto' }}
+                                        onClick={() => downloadReport('violations')}
+                                        disabled={!canGenerate || generating === 'violations'}
+                                    >
+                                        <Download size={13} />
+                                        {generating === 'violations' ? 'Exporting...' : 'Generate PDF'}
+                                    </button>
+                                </div>
+
+                                <div className="stat-bed" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                    <Zap size={20} style={{ color: 'var(--led-amber)' }} />
+                                    <div>
+                                        <div style={{ fontWeight: 700, fontSize: 14 }}>Quick Snapshot</div>
+                                        <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
+                                            Instant browser-compiled executive summary (available to all roles).
+                                        </p>
+                                    </div>
+                                    <button
+                                        className="btn btn-secondary"
+                                        style={{ marginTop: 'auto' }}
+                                        onClick={generateClientReport}
+                                        disabled={generating === 'client'}
+                                    >
+                                        <Download size={13} />
+                                        {generating === 'client' ? 'Exporting...' : 'Download Now'}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="card">
+                            <div className="card-header">
+                                <h3 className="card-title">Export Ledger ({reportHistory.length})</h3>
+                            </div>
+                            {reportHistory.length === 0 ? (
+                                <div className="empty-log"><span className="micro-label">No Reports Generated Yet</span></div>
+                            ) : (
+                                <div className="table-container">
+                                    <table className="table">
+                                        <thead>
+                                            <tr>
+                                                <th>Type</th>
+                                                <th>Title</th>
+                                                <th>Timestamp</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {reportHistory.map(r => (
+                                                <tr key={r.id}>
+                                                    <td>
+                                                        <span className={`badge ${r.report_type === 'compliance' ? 'badge-info' : 'badge-danger'}`}>
+                                                            {r.report_type}
+                                                        </span>
+                                                    </td>
+                                                    <td style={{ fontWeight: 600 }}>{r.title}</td>
+                                                    <td className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                                                        {new Date(r.created_at).toLocaleString('en-IN')}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
                             )}
                         </div>
-
-                        <div style={{
-                            display: 'grid',
-                            gridTemplateColumns: 'repeat(3, 1fr)',
-                            gap: 'var(--spacing-lg)'
-                        }}>
-                            {/* Compliance Report */}
-                            <div style={{
-                                padding: 'var(--spacing-lg)',
-                                background: 'var(--bg-primary)',
-                                borderRadius: 'var(--radius-lg)',
-                                border: '1px solid var(--border-color)'
-                            }}>
-                                <div style={{ fontSize: '2rem', marginBottom: 'var(--spacing-sm)' }}>📊</div>
-                                <h4 style={{ marginBottom: 'var(--spacing-sm)' }}>Compliance Report</h4>
-                                <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginBottom: 'var(--spacing-md)' }}>
-                                    Plot-wise compliance status with utilization details
-                                </p>
-                                <button
-                                    className="btn btn-primary"
-                                    style={{ width: '100%' }}
-                                    onClick={() => downloadReport('compliance')}
-                                    disabled={!canGenerate || generating === 'compliance'}
-                                >
-                                    {generating === 'compliance' ? 'Generating...' : 'Generate PDF'}
-                                </button>
-                            </div>
-
-                            {/* Violation Report */}
-                            <div style={{
-                                padding: 'var(--spacing-lg)',
-                                background: 'var(--bg-primary)',
-                                borderRadius: 'var(--radius-lg)',
-                                border: '1px solid var(--border-color)'
-                            }}>
-                                <div style={{ fontSize: '2rem', marginBottom: 'var(--spacing-sm)' }}>🚨</div>
-                                <h4 style={{ marginBottom: 'var(--spacing-sm)' }}>Violation Summary</h4>
-                                <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginBottom: 'var(--spacing-md)' }}>
-                                    Detailed breakdown of all detected violations
-                                </p>
-                                <button
-                                    className="btn btn-danger"
-                                    style={{ width: '100%' }}
-                                    onClick={() => downloadReport('violations')}
-                                    disabled={!canGenerate || generating === 'violations'}
-                                >
-                                    {generating === 'violations' ? 'Generating...' : 'Generate PDF'}
-                                </button>
-                            </div>
-
-                            {/* Quick Report (Client-side) */}
-                            <div style={{
-                                padding: 'var(--spacing-lg)',
-                                background: 'var(--bg-primary)',
-                                borderRadius: 'var(--radius-lg)',
-                                border: '1px solid var(--border-color)'
-                            }}>
-                                <div style={{ fontSize: '2rem', marginBottom: 'var(--spacing-sm)' }}>⚡</div>
-                                <h4 style={{ marginBottom: 'var(--spacing-sm)' }}>Quick Report</h4>
-                                <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginBottom: 'var(--spacing-md)' }}>
-                                    Instant summary report generated in browser
-                                </p>
-                                <button
-                                    className="btn btn-secondary"
-                                    style={{ width: '100%' }}
-                                    onClick={generateClientReport}
-                                    disabled={generating === 'client'}
-                                >
-                                    {generating === 'client' ? 'Generating...' : 'Download Now'}
-                                </button>
-                            </div>
-                        </div>
-
-                        {!canGenerate && (
-                            <div style={{
-                                marginTop: 'var(--spacing-lg)',
-                                padding: 'var(--spacing-md)',
-                                background: 'rgba(245, 158, 11, 0.1)',
-                                border: '1px solid rgba(245, 158, 11, 0.3)',
-                                borderRadius: 'var(--radius-md)',
-                                color: 'var(--warning-500)',
-                                fontSize: '0.875rem'
-                            }}>
-                                ⚠️ Report generation requires Admin or Analyst role
-                            </div>
-                        )}
                     </div>
-
-                    {/* Report History */}
-                    <div className="card">
-                        <div className="card-header">
-                            <h3 className="card-title">Report History</h3>
-                        </div>
-                        {reportHistory.length === 0 ? (
-                            <div style={{
-                                padding: 'var(--spacing-xl)',
-                                textAlign: 'center',
-                                color: 'var(--text-muted)'
-                            }}>
-                                No reports generated yet
-                            </div>
-                        ) : (
-                            <div className="table-container">
-                                <table className="table">
-                                    <thead>
-                                        <tr>
-                                            <th>Report Type</th>
-                                            <th>Title</th>
-                                            <th>Generated</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {reportHistory.map(report => (
-                                            <tr key={report.id}>
-                                                <td>
-                                                    <span className={`badge ${report.report_type === 'compliance' ? 'badge-info' : 'badge-danger'
-                                                        }`}>
-                                                        {report.report_type}
-                                                    </span>
-                                                </td>
-                                                <td>{report.title}</td>
-                                                <td>{formatDate(report.created_at)}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </div>
-                </div>
+                )}
             </div>
         </div>
     );
