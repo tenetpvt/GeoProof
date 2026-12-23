@@ -1,6 +1,7 @@
 import os
 import time
 import json
+from datetime import datetime
 from google import genai
 from dotenv import load_dotenv
 
@@ -21,6 +22,21 @@ else:
 # Simple in-memory cache
 analysis_cache = {}
 CACHE_DURATION = 3600  # 1 hour
+GEMINI_MODELS = ("gemini-2.5-flash", "gemini-flash-latest")
+
+
+def _generate_with_fallback(contents):
+    """Call Gemini using preferred models with automatic fallback if one is deprecated/unavailable."""
+    last_exc = None
+    for model_name in GEMINI_MODELS:
+        try:
+            return client.models.generate_content(model=model_name, contents=contents)
+        except Exception as exc:
+            last_exc = exc
+            if "NOT_FOUND" in str(exc) or "404" in str(exc):
+                continue
+            raise
+    raise last_exc
 
 SYSTEM_INSTRUCTION = """You are an AI Compliance Analyst for CSIDC (Chhattisgarh State Industrial Development Corporation).
 You monitor industrial land allotments for violations, encroachments, and financial non-compliance.
@@ -29,7 +45,7 @@ Be concise, professional, and data-driven. Use bullet points and bold text for e
 When citing numbers, always include units. Flag critical issues prominently."""
 
 
-def _build_enriched_context(plot_data, violations=None, verifications=None):
+def _build_enriched_context(plot_data, violations=None, verifications=None, satellite_scan=None):
     """Build a rich context string from plot data + related records."""
     ctx = f"""**Plot Data:**
 - Plot ID: {plot_data.get('plot_id')}
@@ -42,6 +58,17 @@ def _build_enriched_context(plot_data, violations=None, verifications=None):
 - Financial: Lease {'✅ Paid' if plot_data.get('lease_paid') else '❌ Pending'}, Water {'✅ Paid' if plot_data.get('water_charges_paid') else '❌ Pending'}, Other Dues {'✅ Clear' if plot_data.get('other_dues_clear') else '❌ Pending'}
 - Last Inspection: {plot_data.get('last_inspection_date') or 'Never'}
 - Allotment Date: {plot_data.get('allotment_date', 'N/A')}"""
+
+    if satellite_scan:
+        ctx += (
+            f"\n\n**Live Sentinel-2 Satellite Scan ({satellite_scan.get('acquisition_date', 'Recent')}):**"
+            f"\n- Reality Score: {satellite_scan.get('reality_score')}/100 ({satellite_scan.get('verdict')}, {satellite_scan.get('confidence')}% confidence)"
+            f"\n- Built-up Cover: {satellite_scan.get('built_up_pct')}% (Baseline {satellite_scan.get('baseline_built_pct')}%)"
+            f"\n- Vegetation Cover: {satellite_scan.get('vegetation_pct')}%"
+            f"\n- NDVI: {satellite_scan.get('baseline_ndvi')} → {satellite_scan.get('recent_ndvi')}"
+            f"\n- NDBI: {satellite_scan.get('baseline_ndbi')} → {satellite_scan.get('recent_ndbi')}"
+            f"\n- Perimeter Buffer Built-up Delta: {satellite_scan.get('perimeter_built_delta'):+}%"
+        )
 
     if violations:
         ctx += f"\n\n**Violation History ({len(violations)} records):**"
@@ -58,16 +85,17 @@ def _build_enriched_context(plot_data, violations=None, verifications=None):
     return ctx
 
 
-def analyze_plot_risk(plot_data, violations=None, verifications=None):
+def analyze_plot_risk(plot_data, violations=None, verifications=None, satellite_scan=None):
     """
     Generates a concise executive summary of the plot's risk status
     with enriched context from violations and verifications.
     """
     plot_id = plot_data.get('plot_id')
     
-    # Build cache key that includes violation count for freshness
+    # Build cache key that includes violation count & satellite scan id for freshness
     v_count = len(violations) if violations else 0
-    cache_key = f"{plot_id}_v{v_count}"
+    s_id = satellite_scan.get('id', 0) if satellite_scan else 0
+    cache_key = f"{plot_id}_v{v_count}_s{s_id}"
     
     if cache_key in analysis_cache:
         cached_item = analysis_cache[cache_key]
@@ -81,7 +109,7 @@ def analyze_plot_risk(plot_data, violations=None, verifications=None):
                ("Immediate action is recommended due to detected violations." if risk_level == "High" else "No significant anomalies detected in recent satellite imagery.")
 
     
-    context = _build_enriched_context(plot_data, violations, verifications)
+    context = _build_enriched_context(plot_data, violations, verifications, satellite_scan)
     
     prompt = f"""{SYSTEM_INSTRUCTION}
 
@@ -93,10 +121,7 @@ Highlight the most critical risk or confirm compliance. If violations exist, men
 Executive Summary:"""
     
     try:
-        response = client.models.generate_content(
-            model='gemini-2.0-flash', 
-            contents=prompt
-        )
+        response = _generate_with_fallback(prompt)
         summary = response.text
         analysis_cache[cache_key] = {"summary": summary, "timestamp": time.time()}
         return summary
@@ -104,7 +129,7 @@ Executive Summary:"""
         return f"AI Analysis Failed: {str(e)}"
 
 
-def detect_anomalies(plot_data, violations=None, area_stats=None):
+def detect_anomalies(plot_data, violations=None, area_stats=None, satellite_scan=None):
     """
     AI-powered anomaly detection: flags unusual patterns in plot data.
     Returns structured JSON with anomaly findings.
@@ -133,7 +158,7 @@ def detect_anomalies(plot_data, violations=None, area_stats=None):
             "overall_assessment": "Mock analysis based on plot status."
         }
 
-    context = _build_enriched_context(plot_data, violations)
+    context = _build_enriched_context(plot_data, violations, satellite_scan=satellite_scan)
     
     area_context = ""
     if area_stats:
@@ -190,7 +215,7 @@ Rules:
         return {"anomalies": [], "error": str(e)}
 
 
-def generate_recommendations(plot_data, violations=None, verifications=None):
+def generate_recommendations(plot_data, violations=None, verifications=None, satellite_scan=None):
     """
     AI generates prioritized action recommendations for a plot.
     """
@@ -222,7 +247,7 @@ def generate_recommendations(plot_data, violations=None, verifications=None):
             })
         return {"recommendations": recs}
 
-    context = _build_enriched_context(plot_data, violations, verifications)
+    context = _build_enriched_context(plot_data, violations, verifications, satellite_scan)
 
     prompt = f"""{SYSTEM_INSTRUCTION}
 
@@ -319,7 +344,7 @@ Requirements:
         return f"AI Draft Failed: {str(e)}"
 
 
-def chat_with_data(history, query, plot_context, violations=None):
+def chat_with_data(history, query, plot_context, violations=None, satellite_scan=None):
     """
     Multi-turn chat with enriched plot context.
     Uses conversation history for continuity.
@@ -329,7 +354,7 @@ def chat_with_data(history, query, plot_context, violations=None):
     
     # Build enriched context
     if isinstance(plot_context, dict):
-        context_str = _build_enriched_context(plot_context, violations)
+        context_str = _build_enriched_context(plot_context, violations, satellite_scan=satellite_scan)
     else:
         context_str = str(plot_context)
     
@@ -359,10 +384,7 @@ If asked about something not in the data, say so clearly. Suggest relevant follo
     contents.append(f"User: {query}")
     
     try:
-        response = client.models.generate_content(
-            model='gemini-2.0-flash',
-            contents="\n\n".join(contents)
-        )
+        response = _generate_with_fallback("\n\n".join(contents))
         return response.text
     except Exception as e:
         return f"AI Chat Failed: {str(e)}"
@@ -400,14 +422,15 @@ def extract_deed_data(file_bytes, mime_type):
     """
     
     try:
-        response = client.models.generate_content(
-            model='gemini-2.0-flash',
-            contents=[
-                genai.types.Part.from_bytes(data=file_bytes, mime_type=mime_type),
-                prompt
-            ]
-        )
-        return response.text
+        response = _generate_with_fallback([
+            genai.types.Part.from_bytes(data=file_bytes, mime_type=mime_type),
+            prompt
+        ])
+        text = (response.text or "").strip()
+        if text.startswith("```"):
+            text = text.split("\n", 1)[1] if "\n" in text else text
+            text = text.rsplit("```", 1)[0].strip()
+        return json.loads(text)
     except Exception as e:
         print(f"Extraction Error: {e}")
         return {"error": f"Extraction Failed: {str(e)}"}
