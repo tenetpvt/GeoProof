@@ -1,12 +1,31 @@
 import React, { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
+import {
+    LayoutGrid,
+    BarChart3,
+    FileText,
+    ShieldCheck,
+    CalendarCheck,
+    Bell,
+    LogOut,
+    Sun,
+    Moon,
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import NotificationSettings from '../NotificationSettings/NotificationSettings';
 
+const NAV_ITEMS = [
+    { to: '/', label: 'Dashboard', ch: '01', icon: LayoutGrid },
+    { to: '/analytics', label: 'Analytics', ch: '02', icon: BarChart3 },
+    { to: '/reports', label: 'Reports', ch: '03', icon: FileText },
+    { to: '/verification', label: 'UAV Ops', ch: '04', icon: ShieldCheck },
+    { to: '/inspections', label: 'Audit Targets', ch: '05', icon: CalendarCheck },
+];
+
 const Sidebar = () => {
     const { user, logout } = useAuth();
-    const { theme, toggleTheme } = useTheme();
+    const { theme, setTheme } = useTheme();
     const navigate = useNavigate();
     const [showNotificationSettings, setShowNotificationSettings] = useState(false);
 
@@ -19,143 +38,89 @@ const Sidebar = () => {
         <>
             <aside className="sidebar">
                 <div className="sidebar-header">
-                    <div className="sidebar-logo" style={{ background: 'transparent' }}>
-                        <img src="/logo.png" alt="GeoProof Logo" style={{ width: '40px', height: '40px' }} />
+                    <div className="sidebar-logo-box">
+                        <img src="/logo.png" alt="GeoProof Logo" />
                     </div>
                     <div>
-                        <div className="sidebar-title">GeoProof</div>
-                        <div className="sidebar-subtitle">Reality Engine</div>
+                        <div className="sidebar-title">GEOPROOF</div>
+                        <div className="sidebar-subtitle">CSIDC // UNIT 01</div>
                     </div>
                 </div>
 
                 <nav className="sidebar-nav">
                     <div className="nav-section">
-                        <div className="nav-section-title">Main</div>
-                        <NavLink to="/" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                            <span className="nav-item-icon">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <rect x="3" y="3" width="7" height="9" />
-                                    <rect x="14" y="3" width="7" height="5" />
-                                    <rect x="14" y="12" width="7" height="9" />
-                                    <rect x="3" y="16" width="7" height="5" />
-                                </svg>
-                            </span>
-                            Dashboard
-                        </NavLink>
-
-                        <NavLink to="/analytics" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                            <span className="nav-item-icon">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <path d="M18 20V10" />
-                                    <path d="M12 20V4" />
-                                    <path d="M6 20v-6" />
-                                </svg>
-                            </span>
-                            Analytics
-                        </NavLink>
-
-                        <NavLink to="/reports" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                            <span className="nav-item-icon">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                                    <polyline points="14 2 14 8 20 8" />
-                                    <line x1="16" y1="13" x2="8" y2="13" />
-                                    <line x1="16" y1="17" x2="8" y2="17" />
-                                    <polyline points="10 9 9 9 8 9" />
-                                </svg>
-                            </span>
-                            Reports
-                        </NavLink>
-
-                        <NavLink to="/verification" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                            <span className="nav-item-icon">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                                    <path d="M9 12l2 2 4-4" />
-                                </svg>
-                            </span>
-                            Field Verification
-                        </NavLink>
-
-                        <NavLink to="/inspections" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                            <span className="nav-item-icon">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                                    <line x1="16" y1="2" x2="16" y2="6" />
-                                    <line x1="8" y1="2" x2="8" y2="6" />
-                                    <line x1="3" y1="10" x2="21" y2="10" />
-                                    <path d="M8 14h.01" />
-                                    <path d="M12 14h.01" />
-                                    <path d="M16 14h.01" />
-                                    <path d="M8 18h.01" />
-                                    <path d="M12 18h.01" />
-                                </svg>
-                            </span>
-                            Inspections
-                        </NavLink>
+                        <div className="nav-section-title">Channels</div>
+                        {NAV_ITEMS.map(({ to, label, ch, icon: Icon }) => (
+                            <NavLink
+                                key={to}
+                                to={to}
+                                end={to === '/'}
+                                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                            >
+                                <Icon size={16} strokeWidth={1.75} />
+                                <span className="nav-label">{label}</span>
+                                <span className="nav-ch">{ch}</span>
+                            </NavLink>
+                        ))}
                     </div>
 
                     <div className="nav-section">
-                        <div className="nav-section-title">Settings</div>
-                        <div
-                            className="nav-item"
-                            onClick={toggleTheme}
-                            style={{ cursor: 'pointer' }}
-                        >
-                            <span className="nav-item-icon">
-                                {theme === 'dark' ? (
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                                    </svg>
-                                ) : (
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                        <circle cx="12" cy="12" r="5"></circle>
-                                        <line x1="12" y1="1" x2="12" y2="3"></line>
-                                        <line x1="12" y1="21" x2="12" y2="23"></line>
-                                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                                        <line x1="1" y1="12" x2="3" y2="12"></line>
-                                        <line x1="21" y1="12" x2="23" y2="12"></line>
-                                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                                    </svg>
-                                )}
-                            </span>
-                            {theme === 'dark' ? 'Dark Mode' : 'Light Mode'}
+                        <div className="nav-section-title">Display</div>
+                        <div className="theme-rocker" role="group" aria-label="Theme mode">
+                            <button
+                                type="button"
+                                className={`theme-rocker-btn ${theme === 'light' ? 'active' : ''}`}
+                                onClick={() => setTheme('light')}
+                                title="Daylight Bone Mode"
+                            >
+                                <Sun size={12} />
+                                <span className="rocker-label">DAY</span>
+                            </button>
+                            <button
+                                type="button"
+                                className={`theme-rocker-btn ${theme === 'dark' ? 'active' : ''}`}
+                                onClick={() => setTheme('dark')}
+                                title="Graphite Ops Mode"
+                            >
+                                <Moon size={12} />
+                                <span className="rocker-label">OPS</span>
+                            </button>
                         </div>
-                        <div
+                    </div>
+
+                    <div className="nav-section">
+                        <div className="nav-section-title">System</div>
+                        <button
+                            type="button"
                             className="nav-item"
+                            style={{ background: 'transparent', width: '100%', textAlign: 'left' }}
                             onClick={() => setShowNotificationSettings(true)}
-                            style={{ cursor: 'pointer' }}
                         >
-                            <span className="nav-item-icon">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                                </svg>
-                            </span>
-                            Notifications
-                        </div>
-                    </div>
-
-                    <div className="nav-section">
-                        <div className="nav-section-title">Account</div>
-                        <div className="nav-item" onClick={handleLogout} style={{ cursor: 'pointer' }}>
-                            <span className="nav-item-icon">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                                    <polyline points="16 17 21 12 16 7" />
-                                    <line x1="21" y1="12" x2="9" y2="12" />
-                                </svg>
-                            </span>
-                            Logout
-                        </div>
+                            <Bell size={16} strokeWidth={1.75} />
+                            <span className="nav-label">Alert Rules</span>
+                        </button>
+                        <button
+                            type="button"
+                            className="nav-item"
+                            style={{ background: 'transparent', width: '100%', textAlign: 'left' }}
+                            onClick={handleLogout}
+                        >
+                            <LogOut size={16} strokeWidth={1.75} />
+                            <span className="nav-label">Sign Out</span>
+                        </button>
                     </div>
                 </nav>
 
                 {user && (
-                    <div style={{ padding: 'var(--spacing-md)', borderTop: '1px solid var(--border-color)' }}>
-                        <div className="user-menu" style={{ width: '100%' }}>
+                    <div className="sidebar-footer">
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 2px' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} className="micro-label">
+                                <span className="led green pulse" />
+                                <span className="nav-label">S2-L2A LIVE</span>
+                            </span>
+                            <span className="hardware-screw" />
+                        </div>
+                        <div className="user-menu">
                             <div className="user-avatar">
                                 {user.username.charAt(0).toUpperCase()}
                             </div>
