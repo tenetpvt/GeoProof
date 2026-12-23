@@ -240,3 +240,38 @@ class UtilityBill(Base):
     # Relationship
     plot = relationship("Plot")
 
+
+# Satellite Scan Results (Copernicus Sentinel-2 + Esri Wayback)
+class SatelliteScan(Base):
+    __tablename__ = "satellite_scans"
+
+    id = Column(Integer, primary_key=True, index=True)
+    plot_id = Column(Integer, ForeignKey("plots.id"), index=True)
+
+    source = Column(String(50), default="sentinel-2-l2a")
+    acquisition_date = Column(String(40), nullable=True)
+    cloud_cover_pct = Column(Float, nullable=True)
+
+    baseline_ndvi = Column(Float, nullable=True)
+    recent_ndvi = Column(Float, nullable=True)
+    baseline_ndbi = Column(Float, nullable=True)
+    recent_ndbi = Column(Float, nullable=True)
+    built_up_pct = Column(Float, nullable=True)
+    vegetation_pct = Column(Float, nullable=True)
+    baseline_built_pct = Column(Float, nullable=True)
+    perimeter_built_delta = Column(Float, nullable=True)
+
+    reality_score = Column(Integer, default=75)
+    verdict = Column(String(30), default="VERIFIED")
+    confidence = Column(Integer, default=85)
+
+    findings_json = Column(Text, nullable=True)
+    timeseries_json = Column(Text, nullable=True)
+    wayback_before_date = Column(String(30), nullable=True)
+    wayback_after_date = Column(String(30), nullable=True)
+
+    scanned_at = Column(DateTime, default=datetime.utcnow)
+
+    plot = relationship("Plot")
+
+
