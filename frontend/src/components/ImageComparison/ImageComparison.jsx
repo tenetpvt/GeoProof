@@ -5,6 +5,7 @@ const ImageComparison = ({ beforeImage, afterImage, beforeLabel = "Before", afte
     const [zoomLevel, setZoomLevel] = useState(1);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [imagePosition, setImagePosition] = useState({ x: 0, y: 0 });
+    const [loadedCount, setLoadedCount] = useState(0);
     const containerRef = useRef(null);
     const isDragging = useRef(false);
     const isPanning = useRef(false);
@@ -162,7 +163,13 @@ const ImageComparison = ({ beforeImage, afterImage, beforeLabel = "Before", afte
                 >
                     {/* After Image (Background) */}
                     <div className="comparison-image after-image" style={imageStyle}>
-                        <img src={afterImage} alt="After" draggable={false} />
+                        <img
+                            src={afterImage}
+                            alt="After"
+                            draggable={false}
+                            onLoad={() => setLoadedCount(c => c + 1)}
+                            onError={() => setLoadedCount(c => c + 1)}
+                        />
                     </div>
 
                     {/* Before Image (Clipped) */}
@@ -173,8 +180,33 @@ const ImageComparison = ({ beforeImage, afterImage, beforeLabel = "Before", afte
                             ...imageStyle
                         }}
                     >
-                        <img src={beforeImage} alt="Before" draggable={false} />
+                        <img
+                            src={beforeImage}
+                            alt="Before"
+                            draggable={false}
+                            onLoad={() => setLoadedCount(c => c + 1)}
+                            onError={() => setLoadedCount(c => c + 1)}
+                        />
                     </div>
+
+                    {loadedCount < 2 && (
+                        <div style={{
+                            position: 'absolute',
+                            inset: 0,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            background: 'rgba(15, 23, 42, 0.72)',
+                            color: '#cbd5e1',
+                            fontSize: '0.78rem',
+                            gap: '8px',
+                            zIndex: 5,
+                            pointerEvents: 'none'
+                        }}>
+                            <div className="spinner" style={{ width: '16px', height: '16px', borderWidth: '2px' }}></div>
+                            Loading satellite imagery...
+                        </div>
+                    )}
 
                     {/* Slider */}
                     <div
