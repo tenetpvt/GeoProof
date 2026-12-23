@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { RefreshCw, Send } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Sidebar from '../components/Sidebar/Sidebar';
-import AlertsBanner from '../components/AlertsBanner/AlertsBanner';
+import AlertsDropdown from '../components/Alerts/AlertsDropdown';
 import VerificationPanel from '../components/DroneDispatch/VerificationPanel';
 import api from '../api/axios';
 
@@ -20,10 +21,9 @@ const FieldVerification = () => {
             const params = {};
             if (filterStatus) params.status = filterStatus;
             if (filterPriority) params.priority = filterPriority;
-
             const [queueRes, statsRes] = await Promise.all([
                 api.get('/drone/queue', { params }),
-                api.get('/drone/queue/stats')
+                api.get('/drone/queue/stats'),
             ]);
             setQueue(queueRes.data);
             setStats(statsRes.data);
@@ -42,73 +42,53 @@ const FieldVerification = () => {
         try {
             const res = await api.get(`/drone/${dispatch.id}`);
             setSelectedDispatch(res.data);
-            setShowVerification(true);
         } catch {
             setSelectedDispatch(dispatch);
-            setShowVerification(true);
         }
+        setShowVerification(true);
     };
 
-    const getPriorityColor = (priority) => {
-        const colors = { critical: '#ef4444', high: '#f59e0b', medium: '#3b82f6', low: '#10b981' };
-        return colors[priority] || '#6b7280';
-    };
-
-    const getStatusIcon = (status) => {
-        const icons = { scheduled: '📅', in_progress: '🚁', completed: '✅', cancelled: '❌' };
-        return icons[status] || '❓';
-    };
-
-    const canEdit = user?.role === 'admin' || user?.role === 'analyst';
+    const badgeForPriority = (p) => (p === 'critical' ? 'badge-danger' : p === 'high' ? 'badge-warning' : p === 'medium' ? 'badge-info' : 'badge-success');
+    const badgeForStatus = (s) => (s === 'completed' ? 'badge-success' : s === 'in_progress' ? 'badge-accent' : s === 'scheduled' ? 'badge-info' : 'badge');
 
     return (
         <div className="app-layout">
             <Sidebar user={user} />
-            <main className="main-content">
-                <AlertsBanner />
+            <div className="main-content">
+                <header className="header">
+                    <div className="header-left">
+                        <span className="hardware-screw" />
+                        <h1 className="header-title">CH_04 // UAV Operations</h1>
+                    </div>
+                    <div className="header-right">
+                        <AlertsDropdown />
+                    </div>
+                </header>
 
-                <div className="verification-page">
-                    {/* Page Header */}
-                    <div className="page-header">
-                        <div>
-                            <h1 className="page-title">🚁 Field Verification Queue</h1>
-                            <p className="page-subtitle">Drone dispatch management and field verification workflow</p>
+                <div className="page-scroll">
+                    <div className="stat-grid-4">
+                        <div className="stat-bed">
+                            <div className="stat-bed-label"><span className="led amber" /> Pending</div>
+                            <div className="stat-bed-value">{stats.pending}</div>
+                        </div>
+                        <div className="stat-bed">
+                            <div className="stat-bed-label"><span className="led blue" /> Scheduled</div>
+                            <div className="stat-bed-value">{stats.scheduled}</div>
+                        </div>
+                        <div className="stat-bed">
+                            <div className="stat-bed-label"><span className="led accent pulse" /> In Progress</div>
+                            <div className="stat-bed-value">{stats.in_progress}</div>
+                        </div>
+                        <div className="stat-bed">
+                            <div className="stat-bed-label"><span className="led green" /> Completed</div>
+                            <div className="stat-bed-value">{stats.completed}</div>
                         </div>
                     </div>
 
-                    {/* Stats Cards */}
-                    <div className="verification-stats">
-                        <div className="vstat-card">
-                            <div className="vstat-number" style={{ color: '#f59e0b' }}>{stats.pending}</div>
-                            <div className="vstat-label">Pending</div>
-                            <div className="vstat-icon">⏳</div>
-                        </div>
-                        <div className="vstat-card">
-                            <div className="vstat-number" style={{ color: '#3b82f6' }}>{stats.scheduled}</div>
-                            <div className="vstat-label">Scheduled</div>
-                            <div className="vstat-icon">📅</div>
-                        </div>
-                        <div className="vstat-card">
-                            <div className="vstat-number" style={{ color: '#8b5cf6' }}>{stats.in_progress}</div>
-                            <div className="vstat-label">In Progress</div>
-                            <div className="vstat-icon">🚁</div>
-                        </div>
-                        <div className="vstat-card">
-                            <div className="vstat-number" style={{ color: '#10b981' }}>{stats.completed}</div>
-                            <div className="vstat-label">Completed</div>
-                            <div className="vstat-icon">✅</div>
-                        </div>
-                    </div>
-
-                    {/* Filters */}
                     <div className="verification-filters">
                         <div className="filter-group">
                             <label>Status</label>
-                            <select
-                                className="input-field"
-                                value={filterStatus}
-                                onChange={e => setFilterStatus(e.target.value)}
-                            >
+                            <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
                                 <option value="">All Statuses</option>
                                 <option value="scheduled">Scheduled</option>
                                 <option value="in_progress">In Progress</option>
@@ -118,11 +98,7 @@ const FieldVerification = () => {
                         </div>
                         <div className="filter-group">
                             <label>Priority</label>
-                            <select
-                                className="input-field"
-                                value={filterPriority}
-                                onChange={e => setFilterPriority(e.target.value)}
-                            >
+                            <select value={filterPriority} onChange={e => setFilterPriority(e.target.value)}>
                                 <option value="">All Priorities</option>
                                 <option value="critical">Critical</option>
                                 <option value="high">High</option>
@@ -131,98 +107,61 @@ const FieldVerification = () => {
                             </select>
                         </div>
                         <button className="btn btn-secondary" onClick={fetchQueue}>
-                            🔄 Refresh
+                            <RefreshCw size={13} />
+                            Refresh
                         </button>
                     </div>
 
-                    {/* Queue Table */}
-                    <div className="verification-table-container">
+                    <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
                         {loading ? (
-                            <div className="loader" style={{ padding: '60px 0' }}>
-                                <div className="spinner"></div>
-                            </div>
+                            <div className="loader"><div className="spinner" /><span>Loading UAV queue...</span></div>
                         ) : queue.length === 0 ? (
                             <div className="empty-queue">
-                                <div className="empty-queue-icon">🚁</div>
-                                <h3>No dispatches found</h3>
-                                <p>Schedule drone surveys from plot details to see them here</p>
+                                <Send size={22} />
+                                <div className="micro-label">No Active UAV Operations</div>
+                                <span style={{ fontSize: 12 }}>Dispatch surveys from the Dashboard or Audit Targets.</span>
                             </div>
                         ) : (
-                            <table className="verification-table">
-                                <thead>
-                                    <tr>
-                                        <th>Plot</th>
-                                        <th>Industry</th>
-                                        <th>Area</th>
-                                        <th>Priority</th>
-                                        <th>Survey</th>
-                                        <th>Scheduled</th>
-                                        <th>Status</th>
-                                        <th>Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {queue.map(dispatch => (
-                                        <tr
-                                            key={dispatch.id}
-                                            className={`queue-row priority-row-${dispatch.priority}`}
-                                            onClick={() => handleRowClick(dispatch)}
-                                        >
-                                            <td>
-                                                <span className="plot-code">{dispatch.plot_code}</span>
-                                            </td>
-                                            <td>{dispatch.plot_name}</td>
-                                            <td>{dispatch.industrial_area}</td>
-                                            <td>
-                                                <span
-                                                    className="priority-badge"
-                                                    style={{
-                                                        background: getPriorityColor(dispatch.priority) + '20',
-                                                        color: getPriorityColor(dispatch.priority),
-                                                        borderColor: getPriorityColor(dispatch.priority)
-                                                    }}
-                                                >
-                                                    {dispatch.priority}
-                                                </span>
-                                            </td>
-                                            <td>{dispatch.survey_type}</td>
-                                            <td>{new Date(dispatch.scheduled_date).toLocaleDateString()}</td>
-                                            <td>
-                                                <span className={`status-badge status-${dispatch.status}`}>
-                                                    {getStatusIcon(dispatch.status)} {dispatch.status.replace('_', ' ')}
-                                                </span>
-                                            </td>
-                                            <td>
-                                                {canEdit && dispatch.status !== 'completed' && dispatch.status !== 'cancelled' && (
-                                                    <button
-                                                        className="btn btn-sm btn-primary"
-                                                        onClick={e => { e.stopPropagation(); handleRowClick(dispatch); }}
-                                                    >
-                                                        {dispatch.status === 'scheduled' ? 'Start' : 'Verify'}
-                                                    </button>
-                                                )}
-                                                {dispatch.status === 'completed' && (
-                                                    <span className="completed-badge">✅ Done</span>
-                                                )}
-                                            </td>
+                            <div className="table-container">
+                                <table className="insp-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Parcel</th>
+                                            <th>Industrial Area</th>
+                                            <th>Survey</th>
+                                            <th>Priority</th>
+                                            <th>Scheduled</th>
+                                            <th>Status</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        {queue.map(d => (
+                                            <tr key={d.id} onClick={() => handleRowClick(d)}>
+                                                <td>
+                                                    <div className="plot-code">{d.plot_code}</div>
+                                                    <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{d.plot_name}</div>
+                                                </td>
+                                                <td>{d.industrial_area}</td>
+                                                <td className="mono" style={{ fontSize: 11 }}>{d.survey_type?.toUpperCase()}</td>
+                                                <td><span className={`badge ${badgeForPriority(d.priority)}`}>{d.priority}</span></td>
+                                                <td className="mono" style={{ fontSize: 11 }}>{new Date(d.scheduled_date).toLocaleDateString('en-IN')}</td>
+                                                <td><span className={`badge ${badgeForStatus(d.status)}`}>{d.status?.replace('_', ' ')}</span></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
                         )}
                     </div>
                 </div>
+            </div>
 
-                {/* Verification Panel */}
-                {showVerification && selectedDispatch && (
-                    <VerificationPanel
-                        dispatch={selectedDispatch}
-                        isOpen={showVerification}
-                        onClose={() => { setShowVerification(false); setSelectedDispatch(null); }}
-                        onVerified={() => { fetchQueue(); }}
-                    />
-                )}
-            </main>
+            <VerificationPanel
+                dispatch={selectedDispatch}
+                isOpen={showVerification}
+                onClose={() => setShowVerification(false)}
+                onVerified={() => fetchQueue()}
+            />
         </div>
     );
 };
