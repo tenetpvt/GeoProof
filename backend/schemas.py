@@ -55,18 +55,22 @@ class TokenData(BaseModel):
 class PlotBase(BaseModel):
     plot_id: str
     industry_name: str
-    industry_type: str
-    industrial_area: str
-    sector: str
-    coordinates: str  # JSON string of polygon coordinates
+    industry_type: str = "INDUSTRIAL PURPOSE"
+    industrial_area: str = "CSIDC Industrial Area"
+    sector: str = "General"
+    coordinates: Optional[str] = None  # JSON string of polygon coordinates
     encroachment_coordinates: Optional[str] = None
     center_lat: float
     center_lng: float
     allotted_area_sqm: float
-    allotment_date: datetime
+    allotment_date: Optional[datetime] = None
 
 class PlotCreate(PlotBase):
-    pass
+    actual_used_area_sqm: Optional[float] = None
+    status: Optional[PlotStatus] = PlotStatus.COMPLIANT
+    lease_paid: bool = True
+    water_charges_paid: bool = True
+    other_dues_clear: bool = True
 
 class PlotUpdate(BaseModel):
     industry_name: Optional[str] = None
@@ -89,6 +93,29 @@ class PlotResponse(PlotBase):
     created_at: datetime
     updated_at: datetime
     
+    class Config:
+        from_attributes = True
+
+class PlotSummaryIndex(BaseModel):
+    id: int
+    plot_id: str
+    industry_name: str
+    industry_type: Optional[str] = None
+    industrial_area: str
+    sector: Optional[str] = None
+    encroachment_coordinates: Optional[str] = None
+    status: PlotStatus
+    center_lat: float
+    center_lng: float
+    allotted_area_sqm: Optional[float] = None
+    actual_used_area_sqm: Optional[float] = None
+    allotment_date: Optional[datetime] = None
+    last_inspection_date: Optional[datetime] = None
+    drone_verification_required: bool
+    lease_paid: bool
+    water_charges_paid: bool
+    other_dues_clear: bool
+
     class Config:
         from_attributes = True
 
