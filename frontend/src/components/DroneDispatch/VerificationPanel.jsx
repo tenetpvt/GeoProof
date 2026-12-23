@@ -15,11 +15,11 @@ const VerificationPanel = ({ dispatch, isOpen, onClose, onVerified }) => {
     if (!isOpen || !dispatch) return null;
 
     const lifecycleStages = [
-        { key: 'detected', label: 'Detected', icon: '🔍' },
-        { key: 'flagged', label: 'Flagged', icon: '🚩' },
-        { key: 'dispatched', label: 'Dispatched', icon: '🚁' },
-        { key: 'verified', label: 'Verified', icon: '✅' },
-        { key: 'resolved', label: 'Resolved', icon: '📋' }
+        { key: 'detected', label: 'DETECT', icon: '1' },
+        { key: 'flagged', label: 'FLAG', icon: '2' },
+        { key: 'dispatched', label: 'DISPATCH', icon: '3' },
+        { key: 'verified', label: 'VERIFY', icon: '4' },
+        { key: 'resolved', label: 'CLOSE', icon: '5' }
     ];
 
     const getCurrentStage = () => {
