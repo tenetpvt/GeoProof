@@ -56,8 +56,11 @@ async def create_violation(
     db_violation = models.Violation(**violation.dict())
     db.add(db_violation)
     
-    # Update plot status
+    # Update plot status and encroachment geometry
     plot.status = models.PlotStatus.VIOLATION
+    plot.drone_verification_required = True
+    if violation.encroachment_boundary:
+        plot.encroachment_coordinates = violation.encroachment_boundary
     plot.updated_at = datetime.utcnow()
     
     # Create alert
