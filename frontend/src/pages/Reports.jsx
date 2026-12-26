@@ -57,21 +57,27 @@ const Reports = () => {
     const generateClientReport = async () => {
         setGenerating('client');
         try {
-            const plotsUrl = selectedArea ? `/plots?industrial_area=${encodeURIComponent(selectedArea)}` : '/plots';
-            const [plotsRes, analyticsRes] = await Promise.all([api.get(plotsUrl), api.get('/analytics/summary')]);
+            const [analyticsRes, areaRes] = await Promise.all([
+                api.get('/analytics/summary'),
+                selectedArea ? api.get('/analytics/by-area') : Promise.resolve({ data: [] }),
+            ]);
             const doc = new jsPDF();
-            const plots = plotsRes.data;
             const analytics = analyticsRes.data;
-            const summary = selectedArea
+            const areaMatch = selectedArea
+                ? areaRes.data.find(a => a.area_name === selectedArea)
+                : null;
+            const summary = areaMatch
                 ? {
-                      total_plots: plots.length,
-                      compliant_plots: plots.filter(p => p.status === 'compliant').length,
-                      violation_plots: plots.filter(p => p.status === 'violation').length,
-                      underutilized_plots: plots.filter(p => p.status === 'underutilized').length,
-                      plots_requiring_drone: plots.filter(p => p.drone_verification_required).length,
-                      financial_compliance_rate: analytics.financial_compliance_rate,
+                      total_plots: areaMatch.total_plots,
+                      compliant_plots: areaMatch.compliant,
+                      violation_plots: areaMatch.violations,
+                      underutilized_plots: areaMatch.underutilized,
+                      plots_requiring_drone: analytics.plots_requiring_drone,
+                      financial_compliance_rate: areaMatch.compliance_rate,
+                      drone_label: 'All Areas',
+                      rate_label: 'Compliance Rate',
                   }
-                : analytics;
+                : { ...analytics, drone_label: 'Drone Required', rate_label: 'Financial Compliance' };
 
             doc.setFontSize(18);
             doc.text('GeoProof Reality Audit Report', 105, 20, { align: 'center' });
@@ -85,8 +91,8 @@ const Reports = () => {
                     ['Verified Match', String(summary.compliant_plots || 0)],
                     ['Suspicious', String(summary.violation_plots || 0)],
                     ['Underutilized', String(summary.underutilized_plots || 0)],
-                    ['Drone Required', String(summary.plots_requiring_drone || 0)],
-                    ['Financial Compliance', `${(summary.financial_compliance_rate || 0).toFixed(1)}%`],
+                    [summary.drone_label, String(summary.plots_requiring_drone || 0)],
+                    [summary.rate_label, `${(summary.financial_compliance_rate || 0).toFixed(1)}%`],
                 ],
                 headStyles: { fillColor: [26, 25, 22] },
             });
@@ -146,7 +152,7 @@ const Reports = () => {
                                         className="btn btn-primary"
                                         style={{ marginTop: 'auto' }}
                                         onClick={() => downloadReport('compliance')}
-                                        disabled={!canGenerate || generating === 'compliance'}
+                                        disabled={generating === 'compliance'}
                                     >
                                         <Download size={13} />
                                         {generating === 'compliance' ? 'Exporting...' : 'Generate PDF'}
@@ -165,7 +171,7 @@ const Reports = () => {
                                         className="btn btn-danger"
                                         style={{ marginTop: 'auto' }}
                                         onClick={() => downloadReport('violations')}
-                                        disabled={!canGenerate || generating === 'violations'}
+                                        disabled={generating === 'violations'}
                                     >
                                         <Download size={13} />
                                         {generating === 'violations' ? 'Exporting...' : 'Generate PDF'}
