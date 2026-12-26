@@ -12,8 +12,7 @@ router = APIRouter(prefix="/analytics", tags=["Analytics"])
 
 @router.get("/summary", response_model=schemas.AnalyticsSummary)
 async def get_analytics_summary(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Get overall analytics summary"""
     # Plot counts
@@ -59,8 +58,7 @@ async def get_analytics_summary(
 
 @router.get("/by-area", response_model=List[schemas.IndustrialAreaStats])
 async def get_stats_by_area(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Get statistics grouped by industrial area in a single aggregated query"""
     rows = (
@@ -104,8 +102,7 @@ async def get_stats_by_area(
 
 @router.get("/violation-types")
 async def get_violation_type_stats(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Get violation counts by type"""
     result = db.query(
@@ -117,8 +114,7 @@ async def get_violation_type_stats(
 
 @router.get("/drone-cost-savings")
 async def get_drone_cost_savings(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Calculate drone cost savings from satellite-based monitoring"""
     total_plots = db.query(models.Plot).count()
@@ -152,8 +148,7 @@ async def get_drone_cost_savings(
 
 @router.get("/trends")
 async def get_historical_trends(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Get historical trends for violations and compliance over time"""
     # Generate realistic mock historical data for demo
