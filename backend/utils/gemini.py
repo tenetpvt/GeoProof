@@ -1,6 +1,7 @@
 import os
 import time
 import json
+from collections import OrderedDict
 from datetime import datetime
 from google import genai
 from dotenv import load_dotenv
@@ -19,8 +20,9 @@ else:
     client = None
     print("WARNING: GEMINI_API_KEY not found in backend/.env")
 
-# Simple in-memory cache
-analysis_cache = {}
+# Bounded in-memory cache
+analysis_cache = OrderedDict()
+MAX_ANALYSIS_CACHE = 200
 CACHE_DURATION = 3600  # 1 hour
 GEMINI_MODELS = ("gemini-2.5-flash", "gemini-flash-latest")
 
@@ -67,7 +69,7 @@ def _build_enriched_context(plot_data, violations=None, verifications=None, sate
             f"\n- Vegetation Cover: {satellite_scan.get('vegetation_pct')}%"
             f"\n- NDVI: {satellite_scan.get('baseline_ndvi')} → {satellite_scan.get('recent_ndvi')}"
             f"\n- NDBI: {satellite_scan.get('baseline_ndbi')} → {satellite_scan.get('recent_ndbi')}"
-            f"\n- Perimeter Buffer Built-up Delta: {satellite_scan.get('perimeter_built_delta'):+}%"
+            f"\n- Perimeter Buffer Built-up Delta: {(satellite_scan.get('perimeter_built_delta') or 0):+}%"
         )
 
     if violations:
@@ -104,7 +106,7 @@ def analyze_plot_risk(plot_data, violations=None, verifications=None, satellite_
 
     if not client:
         # Mock Response
-        risk_level = "High" if plot_data.get('status') == 'VIOLATION' else "Low"
+        risk_level = "High" if str(plot_data.get('status', '')).lower() == 'violation' else "Low"
         return f"**AI Executive Summary (DEMO MODE)**\n\nThis plot is currently flagged as **{risk_level} Risk**. Utilization is at {plot_data.get('utilization_percentage')}% of allotted area. " + \
                ("Immediate action is recommended due to detected violations." if risk_level == "High" else "No significant anomalies detected in recent satellite imagery.")
 
@@ -124,6 +126,9 @@ Executive Summary:"""
         response = _generate_with_fallback(prompt)
         summary = response.text
         analysis_cache[cache_key] = {"summary": summary, "timestamp": time.time()}
+        analysis_cache.move_to_end(cache_key)
+        while len(analysis_cache) > MAX_ANALYSIS_CACHE:
+            analysis_cache.popitem(last=False)
         return summary
     except Exception as e:
         return f"AI Analysis Failed: {str(e)}"
@@ -199,11 +204,8 @@ Rules:
 - Return ONLY valid JSON, no markdown code blocks"""
 
     try:
-        response = client.models.generate_content(
-            model='gemini-2.5-flash',
-            contents=prompt
-        )
-        text = response.text.strip()
+        response = _generate_with_fallback(prompt)
+        text = (response.text or "").strip()
         # Clean potential markdown wrapper
         if text.startswith("```"):
             text = text.split("\n", 1)[1] if "\n" in text else text
@@ -222,7 +224,7 @@ def generate_recommendations(plot_data, violations=None, verifications=None, sat
     if not client:
         # Mock Response
         recs = []
-        if plot_data.get('status') == 'VIOLATION':
+        if str(plot_data.get('status', '')).lower() == 'violation':
             recs.append({
                 "priority": 1,
                 "action": "Issue Show Cause Notice",
@@ -275,11 +277,8 @@ Rules:
 - Return ONLY valid JSON, no markdown code blocks"""
 
     try:
-        response = client.models.generate_content(
-            model='gemini-2.5-flash',
-            contents=prompt
-        )
-        text = response.text.strip()
+        response = _generate_with_fallback(prompt)
+        text = (response.text or "").strip()
         if text.startswith("```"):
             text = text.split("\n", 1)[1] if "\n" in text else text
             text = text.rsplit("```", 1)[0]
@@ -335,10 +334,7 @@ Requirements:
 - Format with placeholders for Date and Ref No."""
     
     try:
-        response = client.models.generate_content(
-            model='gemini-2.5-flash',
-            contents=prompt
-        )
+        response = _generate_with_fallback(prompt)
         return response.text
     except Exception as e:
         return f"AI Draft Failed: {str(e)}"
