@@ -35,8 +35,7 @@ async def list_plots(
     drone_required: Optional[bool] = None,
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """List all plots with optional filters"""
     query = db.query(models.Plot)
@@ -52,16 +51,14 @@ async def list_plots(
 
 @router.get("/index", response_model=List[schemas.PlotSummaryIndex])
 async def get_plots_index(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Lightweight index of all plots (without polygon geometry) for map lookup."""
     return db.query(models.Plot).all()
 
 @router.get("/areas", response_model=List[str])
 async def get_industrial_areas(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Get list of all industrial areas"""
     areas = db.query(models.Plot.industrial_area).distinct().order_by(models.Plot.industrial_area).all()
@@ -70,8 +67,7 @@ async def get_industrial_areas(
 @router.get("/by-code/{plot_code}", response_model=schemas.PlotResponse)
 async def get_plot_by_code(
     plot_code: str,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Get single plot details by string plot_id (e.g., IA-1407)."""
     plot = db.query(models.Plot).filter(models.Plot.plot_id == plot_code).first()
@@ -82,8 +78,7 @@ async def get_plot_by_code(
 @router.get("/{plot_id}", response_model=schemas.PlotResponse)
 async def get_plot(
     plot_id: int,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Get single plot details"""
     plot = db.query(models.Plot).filter(models.Plot.id == plot_id).first()
@@ -181,8 +176,7 @@ async def mark_drone_required(
 @router.get("/{plot_id}/violations", response_model=List[schemas.ViolationResponse])
 async def get_plot_violations(
     plot_id: int,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Get all violations for a plot"""
     plot = db.query(models.Plot).filter(models.Plot.id == plot_id).first()
