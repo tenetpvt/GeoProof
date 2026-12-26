@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
 import api from '../../api/axios';
 
 const VerificationPanel = ({ dispatch, isOpen, onClose, onVerified }) => {
+    const { hasRole } = useAuth();
+    const canVerify = hasRole(['admin', 'analyst']);
     const [formData, setFormData] = useState({
         result: '',
         findings: '',
@@ -138,7 +141,7 @@ const VerificationPanel = ({ dispatch, isOpen, onClose, onVerified }) => {
                     </div>
 
                     {/* Actions based on status */}
-                    {dispatch.status === 'scheduled' && (
+                    {canVerify && dispatch.status === 'scheduled' && (
                         <div className="settings-section">
                             <button className="btn btn-primary" onClick={handleStartSurvey} style={{ width: '100%' }}>
                                 🚁 Start Drone Survey
@@ -146,7 +149,15 @@ const VerificationPanel = ({ dispatch, isOpen, onClose, onVerified }) => {
                         </div>
                     )}
 
-                    {(dispatch.status === 'in_progress' || dispatch.status === 'completed') && !isAlreadyVerified && (
+                    {!canVerify && !isAlreadyVerified && (
+                        <div className="settings-section">
+                            <div className="badge badge-info" style={{ padding: '8px 10px', whiteSpace: 'normal' }}>
+                                Read-only public view. Sign in as Operator to start surveys or submit field verdicts.
+                            </div>
+                        </div>
+                    )}
+
+                    {canVerify && (dispatch.status === 'in_progress' || dispatch.status === 'completed') && !isAlreadyVerified && (
                         <>
                             {/* Verdict */}
                             <div className="settings-section">
@@ -243,7 +254,7 @@ const VerificationPanel = ({ dispatch, isOpen, onClose, onVerified }) => {
                 </div>
 
                 {/* Footer */}
-                {!isAlreadyVerified && dispatch.status !== 'scheduled' && (
+                {canVerify && !isAlreadyVerified && dispatch.status !== 'scheduled' && (
                     <div className="modal-footer">
                         <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
                         <button
