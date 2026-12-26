@@ -99,16 +99,12 @@ const getRealityData = (plot, dbViolations = [], satelliteScan = null) => {
         return { score, verdict, led, colorVar, statusEvidence, areaEvidence, activityEvidence, landUseEvidence };
     }
 
-    const score = 40 + (getDeterministicHash(plot.uid || plot.plot_id) % 60);
-    const verdict = score < 65 ? 'SUSPICIOUS' : score < 80 ? 'NEEDS REVIEW' : 'VERIFIED';
-    const led = score < 65 ? 'red' : score < 80 ? 'amber' : 'green';
-    const colorVar = score < 65 ? 'var(--led-red)' : score < 80 ? 'var(--led-amber)' : 'var(--led-green)';
     return {
-        score,
-        verdict,
-        led,
-        colorVar,
-        statusEvidence: score < 65 ? 'Unverified Status' : 'Baseline Match',
+        score: null,
+        verdict: 'UNSCANNED',
+        led: 'amber',
+        colorVar: 'var(--text-secondary)',
+        statusEvidence: 'No DB Compliance Record',
         areaEvidence: allottedArea > 0 ? `${allottedArea.toLocaleString()} sqm` : 'N/A',
         activityEvidence: 'Run Sentinel-2 scan for live proof',
         landUseEvidence: plot.industry_type || 'Industrial',
@@ -132,7 +128,7 @@ const getTemporalHistory = (score, plot, dbViolations = [], dispatchHistory = nu
             history.push({
                 date: `S2 · ${pt.year}`,
                 event: `Built ${pt.built_pct}% · Veg ${pt.veg_pct}% (NDVI ${pt.ndvi})`,
-                score: Math.min(99, Math.max(30, Math.round(45 + pt.built_pct * 0.6))),
+                score: `${pt.built_pct}%`,
                 led: pt.built_pct >= 25 ? 'green' : 'amber',
             });
         });
@@ -219,6 +215,22 @@ const PlotPanel = ({ plot, onClose, onUpdate, isDrawing, onStartDrawing, onStopD
         if (scanningSatellite) return;
         setScanningSatellite(true);
         setScanError(null);
+        if (!canEdit) {
+            setDbViolations(prev => [
+                {
+                    id: `sandbox-${Date.now()}`,
+                    violation_type: 'encroachment',
+                    description: `Sandbox preview boundary (${encroachmentData.area.toFixed(1)} sqm)`,
+                    detected_date: new Date().toISOString(),
+                    is_resolved: false,
+                },
+                ...prev,
+            ]);
+            setViolationFeedback({ type: 'success', text: 'Sandbox preview only — sign in as Operator to save to DB.' });
+            onStopDrawing();
+            setSavingViolation(false);
+            return;
+        }
         try {
             const res = await api.post(`/satellite/scan/${encodeURIComponent(plot.plot_id)}?auto_flag=${autoFlag}`);
             setSatelliteScan(res.data);
@@ -234,6 +246,22 @@ const PlotPanel = ({ plot, onClose, onUpdate, isDrawing, onStartDrawing, onStopD
         if (!encroachmentData || savingViolation) return;
         setSavingViolation(true);
         setViolationFeedback(null);
+        if (!canEdit) {
+            setDbViolations(prev => [
+                {
+                    id: `sandbox-${Date.now()}`,
+                    violation_type: 'encroachment',
+                    description: `Sandbox preview boundary (${encroachmentData.area.toFixed(1)} sqm)`,
+                    detected_date: new Date().toISOString(),
+                    is_resolved: false,
+                },
+                ...prev,
+            ]);
+            setViolationFeedback({ type: 'success', text: 'Sandbox preview only — sign in as Operator to save to DB.' });
+            onStopDrawing();
+            setSavingViolation(false);
+            return;
+        }
         try {
             let targetPlotId = plot.id;
             if (!targetPlotId) {
@@ -356,14 +384,14 @@ const PlotPanel = ({ plot, onClose, onUpdate, isDrawing, onStartDrawing, onStopD
                                     </div>
                                 </div>
                                 <div className="reality-score-num" style={{ color: realityData.colorVar }}>
-                                    {realityData.score}
+                                    {realityData.score ?? '—'}
                                 </div>
                             </div>
 
                             <div className="reality-meter-track">
                                 <div
                                     className="reality-meter-fill"
-                                    style={{ width: `${realityData.score}%`, background: realityData.colorVar }}
+                                    style={{ width: `${realityData.score ?? 0}%`, background: realityData.colorVar }}
                                 />
                             </div>
 
@@ -491,71 +519,72 @@ const PlotPanel = ({ plot, onClose, onUpdate, isDrawing, onStartDrawing, onStopD
                             />
                         </div>
 
-                        {/* Encroachment Draw Tool & Actions */}
-                        {canEdit && (
-                            <div className="plot-section" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                <div className="plot-section-title" style={{ marginBottom: 0 }}>
+                        {/* Encroachment Draw Tool & Actions (Sandbox preview for guests, persisted for operators) */}
+                        <div className="plot-section" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            <div className="plot-section-title" style={{ marginBottom: 0, justifyContent: 'space-between', display: 'flex', width: '100%' }}>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                                     <PenTool size={12} />
                                     Field Actions
+                                </span>
+                                {!canEdit && <span className="micro-label" style={{ color: 'var(--text-muted)' }}>SANDBOX</span>}
+                            </div>
+
+                            {!isDrawing && !encroachmentData && (
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                                    <button type="button" className="btn btn-secondary btn-sm" onClick={onStartDrawing}>
+                                        <PenTool size={12} />
+                                        Mark Encroach
+                                    </button>
+                                    <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowDroneModal(true)}>
+                                        <Send size={12} />
+                                        Dispatch UAV
+                                    </button>
                                 </div>
+                            )}
 
-                                {!isDrawing && !encroachmentData && (
-                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                                        <button type="button" className="btn btn-secondary btn-sm" onClick={onStartDrawing}>
-                                            <PenTool size={12} />
-                                            Mark Encroach
-                                        </button>
-                                        <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowDroneModal(true)}>
-                                            <Send size={12} />
-                                            Dispatch UAV
-                                        </button>
-                                    </div>
-                                )}
+                            {isDrawing && !encroachmentData && (
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 8, background: 'var(--bg-screen)', borderRadius: 4, border: '1px solid var(--accent)' }}>
+                                    <span className="mono" style={{ fontSize: 10, color: 'var(--accent)' }}>CLICK MAP · DBL-CLICK END</span>
+                                    <button type="button" className="btn btn-sm btn-secondary" onClick={onStopDrawing}>Cancel</button>
+                                </div>
+                            )}
 
-                                {isDrawing && !encroachmentData && (
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 8, background: 'var(--bg-screen)', borderRadius: 4, border: '1px solid var(--accent)' }}>
-                                        <span className="mono" style={{ fontSize: 10, color: 'var(--accent)' }}>CLICK MAP · DBL-CLICK END</span>
-                                        <button type="button" className="btn btn-sm btn-secondary" onClick={onStopDrawing}>Cancel</button>
-                                    </div>
-                                )}
-
-                                {encroachmentData && (
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                        <div className="info-grid-2">
+                            {encroachmentData && (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                    <div className="info-grid-2">
+                                        <div className="info-chip">
+                                            <div className="info-chip-label">Encroach Area</div>
+                                            <div className="info-chip-val mono" style={{ color: 'var(--led-red)' }}>
+                                                {encroachmentData.area.toFixed(1)} SQM
+                                            </div>
+                                        </div>
+                                        {totalArea > 0 && (
                                             <div className="info-chip">
-                                                <div className="info-chip-label">Encroach Area</div>
-                                                <div className="info-chip-val mono" style={{ color: 'var(--led-red)' }}>
-                                                    {encroachmentData.area.toFixed(1)} SQM
+                                                <div className="info-chip-label">% of Parcel</div>
+                                                <div className="info-chip-val mono">
+                                                    {((encroachmentData.area / totalArea) * 100).toFixed(1)}%
                                                 </div>
                                             </div>
-                                            {totalArea > 0 && (
-                                                <div className="info-chip">
-                                                    <div className="info-chip-label">% of Parcel</div>
-                                                    <div className="info-chip-val mono">
-                                                        {((encroachmentData.area / totalArea) * 100).toFixed(1)}%
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 6 }}>
-                                            <button type="button" className="btn btn-danger btn-sm" disabled={savingViolation} onClick={handleSaveViolation}>
-                                                <Save size={12} />
-                                                {savingViolation ? 'Saving...' : 'Save Violation'}
-                                            </button>
-                                            <button type="button" className="btn btn-secondary btn-sm" disabled={savingViolation} onClick={() => { onStopDrawing(); setTimeout(onStartDrawing, 80); }}>
-                                                <RotateCcw size={12} />
-                                            </button>
-                                        </div>
+                                        )}
                                     </div>
-                                )}
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 6 }}>
+                                        <button type="button" className="btn btn-danger btn-sm" disabled={savingViolation} onClick={handleSaveViolation}>
+                                            <Save size={12} />
+                                            {savingViolation ? 'Saving...' : canEdit ? 'Save Violation' : 'Preview Flag'}
+                                        </button>
+                                        <button type="button" className="btn btn-secondary btn-sm" disabled={savingViolation} onClick={() => { onStopDrawing(); setTimeout(onStartDrawing, 80); }}>
+                                            <RotateCcw size={12} />
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
 
-                                {violationFeedback && (
-                                    <div className={`badge ${violationFeedback.type === 'success' ? 'badge-success' : 'badge-danger'}`} style={{ padding: '6px 8px', whiteSpace: 'normal' }}>
-                                        {violationFeedback.text}
-                                    </div>
-                                )}
-                            </div>
-                        )}
+                            {violationFeedback && (
+                                <div className={`badge ${violationFeedback.type === 'success' ? 'badge-success' : 'badge-danger'}`} style={{ padding: '6px 8px', whiteSpace: 'normal' }}>
+                                    {violationFeedback.text}
+                                </div>
+                            )}
+                        </div>
                     </>
                 )}
 
@@ -650,7 +679,8 @@ const PlotPanel = ({ plot, onClose, onUpdate, isDrawing, onStartDrawing, onStopD
                 isOpen={showDroneModal}
                 onClose={() => setShowDroneModal(false)}
                 plot={{ ...plot, industrial_area: plot.industrial_area || plot.location || plot.district || 'CSIDC Industrial Area' }}
-                onDispatched={() => { onUpdate(plot.plot_id); setShowDroneModal(false); }}
+                sandboxMode={!canEdit}
+                onDispatched={() => { if (canEdit) onUpdate(plot.plot_id); setShowDroneModal(false); }}
             />
         </aside>
     );
