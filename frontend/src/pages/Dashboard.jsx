@@ -92,20 +92,6 @@ const Dashboard = () => {
                 dbPlotsMapRef.current = map;
                 setDbPlotsMap(map);
 
-                const knownFeatures = geoFeatures || allPlotProperties;
-                if (knownFeatures.length > 0) {
-                    const geoIds = new Set(knownFeatures.map(f => String(f.uid || '').trim()));
-                    const missing = rows.filter(r => !geoIds.has(String(r.plot_id).trim()));
-                    if (missing.length > 0 && missing.length < 100) {
-                        const fullCustom = await Promise.all(
-                            missing.map(m => api.get(`/plots/${m.id}`).then(r => r.data).catch(() => null))
-                        );
-                        setCustomPlots(fullCustom.filter(Boolean));
-                    } else {
-                        setCustomPlots([]);
-                    }
-                }
-
                 if (plotCodeToRefresh) {
                     setSelectedPlot(prev => {
                         if (!prev || (prev.plot_id !== plotCodeToRefresh && prev.uid !== plotCodeToRefresh)) return prev;
@@ -118,7 +104,7 @@ const Dashboard = () => {
                 return null;
             }
         },
-        [allPlotProperties, enrichPlotWithDb]
+        [enrichPlotWithDb]
     );
 
     useEffect(() => {
@@ -220,7 +206,6 @@ const Dashboard = () => {
         const res = await api.post('/plots/', payload);
         const created = res.data;
         const freshMap = await refreshDbPlots();
-        setCustomPlots(prev => [...prev, created]);
         setSelectedPlot(
             enrichPlotWithDb(
                 {
@@ -244,13 +229,18 @@ const Dashboard = () => {
     };
 
     const exportToCSV = useCallback(() => {
+        const escapeCell = (val) => {
+            const raw = String(val ?? '');
+            const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+            return `"${safe.replace(/"/g, '""')}"`;
+        };
         const headers = ['UID', 'Plot No', 'District', 'Location', 'Industry', 'Status', 'Total Area (sqm)', 'Plot Type', 'Category', 'Premium (INR)'];
         const rows = allPlotProperties.map(p => [
             p.uid, p.plotno_inf, p.district || p.district_i, p.location,
             p.industrial || p.industri_1, p.status_inf || p.status_from_csidc,
             p.total_area, p.plot_type, p.category_i, p.total_prem,
         ]);
-        const csvContent = [headers.join(','), ...rows.map(r => r.map(c => `"${c || ''}"`).join(','))].join('\n');
+        const csvContent = [headers.map(escapeCell).join(','), ...rows.map(r => r.map(escapeCell).join(','))].join('\n');
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
