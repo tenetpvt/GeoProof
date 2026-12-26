@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Sun, Moon, ArrowRight, Satellite } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Sun, Moon, ArrowRight, ArrowLeft, Satellite } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import AsciiTopo from '../components/AsciiTopo/AsciiTopo';
@@ -156,28 +156,36 @@ const Login = () => {
                             </button>
                         </form>
 
-                        <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
-                            <div className="micro-label" style={{ marginBottom: 8 }}>Quick Preset Keys</div>
-                            <div className="login-demo-grid">
-                                <button type="button" className="demo-key-btn" onClick={() => fillDemoCredentials('admin', 'admin123')}>
-                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }} className="demo-key-role">
-                                        <span className="led red" /> Admin
-                                    </span>
-                                    <span className="demo-key-cred">admin123</span>
-                                </button>
-                                <button type="button" className="demo-key-btn" onClick={() => fillDemoCredentials('analyst', 'analyst123')}>
-                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }} className="demo-key-role">
-                                        <span className="led amber" /> Analyst
-                                    </span>
-                                    <span className="demo-key-cred">analyst123</span>
-                                </button>
-                                <button type="button" className="demo-key-btn" onClick={() => fillDemoCredentials('viewer', 'viewer123')}>
-                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }} className="demo-key-role">
-                                        <span className="led green" /> Viewer
-                                    </span>
-                                    <span className="demo-key-cred">viewer123</span>
-                                </button>
-                            </div>
+                        <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                            {!import.meta.env.PROD && (
+                                <>
+                                    <div className="micro-label">Dev Quick Presets (hidden in production)</div>
+                                    <div className="login-demo-grid">
+                                        <button type="button" className="demo-key-btn" onClick={() => fillDemoCredentials('admin', 'admin123')}>
+                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }} className="demo-key-role">
+                                                <span className="led red" /> Admin
+                                            </span>
+                                            <span className="demo-key-cred">admin123</span>
+                                        </button>
+                                        <button type="button" className="demo-key-btn" onClick={() => fillDemoCredentials('analyst', 'analyst123')}>
+                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }} className="demo-key-role">
+                                                <span className="led amber" /> Analyst
+                                            </span>
+                                            <span className="demo-key-cred">analyst123</span>
+                                        </button>
+                                        <button type="button" className="demo-key-btn" onClick={() => fillDemoCredentials('viewer', 'viewer123')}>
+                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }} className="demo-key-role">
+                                                <span className="led green" /> Viewer
+                                            </span>
+                                            <span className="demo-key-cred">viewer123</span>
+                                        </button>
+                                    </div>
+                                </>
+                            )}
+                            <Link to="/" className="btn btn-secondary btn-sm" style={{ alignSelf: 'flex-start' }}>
+                                <ArrowLeft size={13} />
+                                Back to Public Console
+                            </Link>
                         </div>
                     </div>
                 </div>
