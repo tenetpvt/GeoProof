@@ -60,8 +60,7 @@ async def get_verification_queue(
     priority: Optional[str] = None,
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Get prioritized verification queue"""
     query = db.query(models.DroneDispatch).options(joinedload(models.DroneDispatch.plot))
@@ -88,8 +87,7 @@ async def get_verification_queue(
 
 @router.get("/queue/stats")
 async def get_queue_stats(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Get verification queue statistics"""
     total = db.query(models.DroneDispatch).count()
@@ -115,8 +113,7 @@ async def get_queue_stats(
 @router.get("/{dispatch_id}")
 async def get_dispatch(
     dispatch_id: int,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Get dispatch details with verification if available"""
     dispatch = db.query(models.DroneDispatch).options(
@@ -150,7 +147,7 @@ async def get_dispatch(
 @router.patch("/{dispatch_id}/status")
 async def update_dispatch_status(
     dispatch_id: int,
-    status: str,
+    status: schemas.DroneDispatchStatus,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(require_role(["admin", "analyst"]))
 ):
@@ -162,16 +159,16 @@ async def update_dispatch_status(
     if not dispatch:
         raise HTTPException(status_code=404, detail="Dispatch not found")
     
-    dispatch.status = status
-    if status == "completed":
+    dispatch.status = models.DroneDispatchStatus(status.value)
+    if status == schemas.DroneDispatchStatus.COMPLETED:
         dispatch.completed_at = datetime.utcnow()
-    elif status == "in_progress":
+    elif status == schemas.DroneDispatchStatus.IN_PROGRESS:
         dispatch.completed_at = None
     
     db.commit()
     db.refresh(dispatch)
     
-    return {"message": f"Dispatch status updated to {status}", "id": dispatch.id}
+    return {"message": f"Dispatch status updated to {status.value}", "id": dispatch.id}
 
 
 @router.post("/{dispatch_id}/verify")
@@ -274,8 +271,7 @@ async def submit_verification(
 @router.get("/plot/{plot_id}/history")
 async def get_plot_dispatch_history(
     plot_id: int,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Get full lifecycle history for a plot"""
     plot = db.query(models.Plot).filter(models.Plot.id == plot_id).first()
