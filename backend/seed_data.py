@@ -6,6 +6,7 @@ into the backend database alongside demo users, violations, alerts, drone dispat
 import hashlib
 import json
 import math
+import os
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -124,24 +125,31 @@ def seed_database():
         db.query(models.User).delete()
         db.commit()
 
-        # 1. Demo users
+        # 1. Seeded users (require explicit ADMIN_PASSWORD when targeting Postgres/prod)
+        is_prod_db = bool(os.getenv("DATABASE_URL"))
+        admin_pw = os.getenv("ADMIN_PASSWORD", "").strip()
+        analyst_pw = os.getenv("ANALYST_PASSWORD", "").strip()
+        viewer_pw = os.getenv("VIEWER_PASSWORD", "").strip()
+        if is_prod_db and not admin_pw:
+            raise RuntimeError("ADMIN_PASSWORD env var is required when seeding a production DATABASE_URL.")
+
         users = [
             models.User(
                 username="admin",
                 email="admin@csidc.gov.in",
-                hashed_password=get_password_hash("admin123"),
+                hashed_password=get_password_hash(admin_pw or "admin123"),
                 role=models.UserRole.ADMIN,
             ),
             models.User(
                 username="analyst",
                 email="analyst@csidc.gov.in",
-                hashed_password=get_password_hash("analyst123"),
+                hashed_password=get_password_hash(analyst_pw or "analyst123"),
                 role=models.UserRole.ANALYST,
             ),
             models.User(
                 username="viewer",
                 email="viewer@csidc.gov.in",
-                hashed_password=get_password_hash("viewer123"),
+                hashed_password=get_password_hash(viewer_pw or "viewer123"),
                 role=models.UserRole.VIEWER,
             ),
         ]
