@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Depends, UploadFile, File
+from fastapi import APIRouter, HTTPException, Depends, Request, UploadFile, File
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 from sqlalchemy.orm import Session
@@ -11,7 +11,11 @@ from utils.gemini import (
     analyze_plot_risk, draft_legal_notice, chat_with_data,
     extract_deed_data, detect_anomalies, generate_recommendations
 )
-from routers.auth import get_current_user
+from utils.rate_limit import enforce_rate_limit
+from auth import get_optional_user, require_role
+
+MAX_DEED_BYTES = 5 * 1024 * 1024
+ALLOWED_DEED_TYPES = {"image/png", "image/jpeg", "image/webp", "application/pdf"}
 
 router = APIRouter(
     prefix="/ai",
@@ -156,8 +160,16 @@ def _get_latest_satellite_scan(db: Session, plot_db_id: int) -> Optional[dict]:
 
 
 @router.post("/analyze")
-async def analyze_plot(data: PlotData, db: Session = Depends(get_db)):
+async def analyze_plot(
+    request: Request,
+    data: PlotData,
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_optional_user),
+):
     """Get an enriched risk summary from Gemini with violation, verification, and satellite context."""
+    if not current_user:
+        enforce_rate_limit(request, "ai", per_minute=6, daily_cap=150)
+
     plot = _find_plot(db, data.plot_id)
     
     violations = []
@@ -173,15 +185,30 @@ async def analyze_plot(data: PlotData, db: Session = Depends(get_db)):
 
 
 @router.post("/draft-notice")
-async def draft_notice(data: PlotData):
+async def draft_notice(
+    request: Request,
+    data: PlotData,
+    current_user: Optional[models.User] = Depends(get_optional_user),
+):
     """Draft a formal legal notice."""
+    if not current_user:
+        enforce_rate_limit(request, "ai", per_minute=6, daily_cap=150)
+
     result = draft_legal_notice(data.dict())
     return {"notice": result}
 
 
 @router.post("/chat")
-async def chat(request: ChatRequest, db: Session = Depends(get_db)):
+async def chat(
+    http_request: Request,
+    request: ChatRequest,
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_optional_user),
+):
     """Chat with enriched plot data context."""
+    if not current_user:
+        enforce_rate_limit(http_request, "ai", per_minute=6, daily_cap=150)
+
     violations = None
     sat_scan = None
     context = request.context or {}
@@ -214,8 +241,16 @@ async def chat(request: ChatRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/anomalies")
-async def detect_plot_anomalies(data: PlotData, db: Session = Depends(get_db)):
+async def detect_plot_anomalies(
+    request: Request,
+    data: PlotData,
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_optional_user),
+):
     """AI-powered anomaly detection for a plot."""
+    if not current_user:
+        enforce_rate_limit(request, "ai", per_minute=6, daily_cap=150)
+
     plot = _find_plot(db, data.plot_id)
     
     violations = []
@@ -231,8 +266,16 @@ async def detect_plot_anomalies(data: PlotData, db: Session = Depends(get_db)):
 
 
 @router.post("/recommend")
-async def get_recommendations(data: PlotData, db: Session = Depends(get_db)):
+async def get_recommendations(
+    request: Request,
+    data: PlotData,
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_optional_user),
+):
     """AI-generated action recommendations for a plot."""
+    if not current_user:
+        enforce_rate_limit(request, "ai", per_minute=6, daily_cap=150)
+
     plot = _find_plot(db, data.plot_id)
     
     violations = []
@@ -248,8 +291,15 @@ async def get_recommendations(data: PlotData, db: Session = Depends(get_db)):
 
 
 @router.post("/extract-deed")
-async def extract_deed(file: UploadFile = File(...)):
-    """Extract data from an uploaded lease deed image/PDF."""
-    content = await file.read()
+async def extract_deed(
+    file: UploadFile = File(...),
+    current_user: models.User = Depends(require_role(["admin", "analyst"])),
+):
+    """Extract data from an uploaded lease deed image/PDF (operators only, max 5 MB)."""
+    if file.content_type not in ALLOWED_DEED_TYPES:
+        raise HTTPException(status_code=400, detail="Unsupported file type. Use PNG, JPEG, WEBP, or PDF.")
+    content = await file.read(MAX_DEED_BYTES + 1)
+    if len(content) > MAX_DEED_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds 5 MB limit.")
     result = extract_deed_data(content, file.content_type)
     return {"extracted_data": result}
