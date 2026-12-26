@@ -2,12 +2,13 @@ import json
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.orm import Session
 
 import models
-from auth import get_current_user
+from auth import get_optional_user
 from database import get_db
+from utils.rate_limit import enforce_rate_limit
 from utils.satellite import (
     analyze_plot_satellite,
     get_plot_imagery,
@@ -73,8 +74,7 @@ async def satellite_status():
 @router.get("/scan/{plot_ref}")
 async def get_cached_scan(
     plot_ref: str,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
     """Fetch the latest saved Sentinel-2 satellite scan for a plot, if available."""
     plot = _resolve_plot(db, plot_ref)
@@ -98,12 +98,16 @@ async def get_cached_scan(
 
 @router.post("/scan/{plot_ref}")
 async def run_satellite_scan(
+    request: Request,
     plot_ref: str,
     auto_flag: bool = Query(False),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: Optional[models.User] = Depends(get_optional_user),
 ):
     """Run live Copernicus Sentinel-2 spectral & change-detection scan for a plot."""
+    if not current_user:
+        enforce_rate_limit(request, "satellite_scan", per_minute=6, daily_cap=150)
+
     plot = _resolve_plot(db, plot_ref)
     unresolved = (
         db.query(models.Violation)
@@ -140,13 +144,15 @@ async def run_satellite_scan(
     )
     db.add(scan)
 
-    # Update estimated actual used area on the plot based on Sentinel-2 built-up ratio
-    if plot.allotted_area_sqm:
+    is_operator = bool(current_user and current_user.role.value in ("admin", "analyst"))
+
+    # Update estimated actual used area on the plot only for signed-in operators
+    if is_operator and plot.allotted_area_sqm:
         plot.actual_used_area_sqm = round(plot.allotted_area_sqm * (result["built_up_pct"] / 100.0), 2)
         plot.updated_at = datetime.utcnow()
 
-    # Optional automatic flagging if user/analyst chooses auto_flag=true
-    if auto_flag and result["verdict"] == "SUSPICIOUS" and current_user.role.value in ("admin", "analyst"):
+    # Optional automatic flagging strictly for authenticated admin/analyst operators
+    if auto_flag and result["verdict"] == "SUSPICIOUS" and is_operator:
         plot.status = models.PlotStatus.VIOLATION
         plot.drone_verification_required = True
         db.add(
@@ -166,14 +172,19 @@ async def run_satellite_scan(
 
 @router.get("/imagery/{plot_ref}")
 async def get_satellite_imagery(
+    request: Request,
     plot_ref: str,
     mode: str = Query(
         "wayback_after",
         pattern="^(wayback_before|wayback_after|sentinel_rgb|sentinel_ndvi|sentinel_ndbi)$",
     ),
     db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_optional_user),
 ):
     """Serve cropped plot satellite imagery (Esri Wayback historical or live Sentinel-2)."""
+    if not current_user and mode.startswith("sentinel_"):
+        enforce_rate_limit(request, "satellite_imagery", per_minute=20, daily_cap=300)
+
     plot = _resolve_plot(db, plot_ref)
     try:
         img_bytes, mime = get_plot_imagery(plot, mode=mode)
