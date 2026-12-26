@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy.orm import Session, joinedload
 from typing import Optional
 from datetime import datetime
 from io import BytesIO
+from xml.sax.saxutils import escape as xml_escape
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -13,7 +14,8 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from database import get_db
 import models
 import schemas
-from auth import get_current_user, require_role
+from auth import get_current_user, get_optional_user, require_role
+from utils.rate_limit import enforce_rate_limit
 
 router = APIRouter(prefix="/reports", tags=["Reports"])
 
@@ -66,14 +68,17 @@ def create_compliance_report(plots, db):
     
     # Plot details
     story.append(Paragraph("Plot-wise Details", styles['Heading2']))
+    if len(plots) > 50:
+        story.append(Paragraph(f"<i>Showing first 50 of {len(plots)} matching plots.</i>", styles['Normal']))
     story.append(Spacer(1, 10))
     
     plot_data = [['Plot ID', 'Industry', 'Area', 'Status', 'Drone Req.']]
-    for plot in plots[:50]:  # Limit to 50 for demo
+    for plot in plots[:50]:
+        ind = plot.industry_name or ''
         plot_data.append([
             plot.plot_id,
-            plot.industry_name[:20] + '...' if len(plot.industry_name) > 20 else plot.industry_name,
-            plot.industrial_area,
+            ind[:20] + '...' if len(ind) > 20 else ind,
+            plot.industrial_area or '',
             plot.status.value.upper(),
             'Yes' if plot.drone_verification_required else 'No'
         ])
@@ -138,14 +143,17 @@ def create_violation_report(violations, db):
     
     # Violation details
     story.append(Paragraph("Detailed Violations", styles['Heading2']))
+    if len(violations) > 30:
+        story.append(Paragraph(f"<i>Showing first 30 of {len(violations)} matching violations.</i>", styles['Normal']))
     story.append(Spacer(1, 10))
     
-    for v in violations[:30]:  # Limit for demo
-        plot = db.query(models.Plot).filter(models.Plot.id == v.plot_id).first()
-        plot_id = plot.plot_id if plot else "Unknown"
+    for v in violations[:30]:
+        plot_code = xml_escape(v.plot.plot_id if v.plot else "Unknown")
+        vtype_label = xml_escape(v.violation_type.value.replace('_', ' ').title())
+        desc_safe = xml_escape(v.description or "")
         
-        story.append(Paragraph(f"<b>Plot:</b> {plot_id} | <b>Type:</b> {v.violation_type.value.replace('_', ' ').title()}", styles['Normal']))
-        story.append(Paragraph(f"<b>Description:</b> {v.description}", styles['Normal']))
+        story.append(Paragraph(f"<b>Plot:</b> {plot_code} | <b>Type:</b> {vtype_label}", styles['Normal']))
+        story.append(Paragraph(f"<b>Description:</b> {desc_safe}", styles['Normal']))
         story.append(Paragraph(f"<b>Detected:</b> {v.detected_date.strftime('%Y-%m-%d')} | <b>Resolved:</b> {'Yes' if v.is_resolved else 'No'}", styles['Normal']))
         story.append(Spacer(1, 15))
     
@@ -155,12 +163,16 @@ def create_violation_report(violations, db):
 
 @router.post("/generate/compliance")
 async def generate_compliance_report(
+    request: Request,
     industrial_area: Optional[str] = None,
     status: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(require_role(["admin", "analyst"]))
+    current_user: Optional[models.User] = Depends(get_optional_user)
 ):
-    """Generate compliance report PDF"""
+    """Generate compliance report PDF (records history only for signed-in operators)."""
+    if not current_user:
+        enforce_rate_limit(request, "reports", per_minute=5, daily_cap=100)
+
     query = db.query(models.Plot)
     if industrial_area:
         query = query.filter(models.Plot.industrial_area == industrial_area)
@@ -173,14 +185,14 @@ async def generate_compliance_report(
     
     pdf_content = create_compliance_report(plots, db)
     
-    # Save report record
-    report = models.Report(
-        report_type="compliance",
-        title=f"Compliance Report - {datetime.now().strftime('%Y%m%d_%H%M')}",
-        generated_by=current_user.id
-    )
-    db.add(report)
-    db.commit()
+    if current_user and current_user.role.value in ("admin", "analyst"):
+        report = models.Report(
+            report_type="compliance",
+            title=f"Compliance Report - {datetime.now().strftime('%Y%m%d_%H%M')}",
+            generated_by=current_user.id
+        )
+        db.add(report)
+        db.commit()
     
     return Response(
         content=pdf_content,
@@ -190,13 +202,17 @@ async def generate_compliance_report(
 
 @router.post("/generate/violations")
 async def generate_violation_report(
+    request: Request,
     industrial_area: Optional[str] = None,
     is_resolved: Optional[bool] = None,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(require_role(["admin", "analyst"]))
+    current_user: Optional[models.User] = Depends(get_optional_user)
 ):
-    """Generate violation summary report PDF"""
-    query = db.query(models.Violation)
+    """Generate violation summary report PDF (records history only for signed-in operators)."""
+    if not current_user:
+        enforce_rate_limit(request, "reports", per_minute=5, daily_cap=100)
+
+    query = db.query(models.Violation).options(joinedload(models.Violation.plot))
     
     # Filter by industrial area through plot relationship
     if industrial_area:
@@ -215,14 +231,14 @@ async def generate_violation_report(
     
     pdf_content = create_violation_report(violations, db)
     
-    # Save report record
-    report = models.Report(
-        report_type="violation_summary",
-        title=f"Violation Report - {datetime.now().strftime('%Y%m%d_%H%M')}",
-        generated_by=current_user.id
-    )
-    db.add(report)
-    db.commit()
+    if current_user and current_user.role.value in ("admin", "analyst"):
+        report = models.Report(
+            report_type="violation_summary",
+            title=f"Violation Report - {datetime.now().strftime('%Y%m%d_%H%M')}",
+            generated_by=current_user.id
+        )
+        db.add(report)
+        db.commit()
     
     return Response(
         content=pdf_content,
@@ -232,8 +248,7 @@ async def generate_violation_report(
 
 @router.get("/history", response_model=list[schemas.ReportResponse])
 async def get_report_history(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Get history of generated reports"""
     return db.query(models.Report).order_by(models.Report.created_at.desc()).limit(50).all()
