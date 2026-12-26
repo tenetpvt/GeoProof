@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Bell, X, CheckCheck } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import api from '../../api/axios';
 
 const AlertsDropdown = () => {
+    const { hasRole } = useAuth();
+    const canManageAlerts = hasRole(['admin', 'analyst']);
     const [isOpen, setIsOpen] = useState(false);
     const [alerts, setAlerts] = useState([]);
     const [unreadCount, setUnreadCount] = useState(0);
@@ -106,7 +109,7 @@ const AlertsDropdown = () => {
                         <span className="micro-label" style={{ color: 'var(--text-primary)' }}>
                             Signal Log ({alerts.length})
                         </span>
-                        {unreadCount > 0 && (
+                        {canManageAlerts && unreadCount > 0 && (
                             <button className="btn btn-sm btn-secondary" onClick={handleMarkAllRead}>
                                 <CheckCheck size={13} />
                                 Ack All
@@ -128,13 +131,15 @@ const AlertsDropdown = () => {
                                         <div className="alert-message">{alert.message}</div>
                                         <div className="alert-time">{formatTime(alert.created_at)} · {(alert.severity || 'info').toUpperCase()}</div>
                                     </div>
-                                    <button
-                                        className="btn btn-ghost btn-icon btn-sm"
-                                        onClick={() => handleDismiss(alert.id)}
-                                        title="Dismiss alert"
-                                    >
-                                        <X size={13} />
-                                    </button>
+                                    {canManageAlerts && (
+                                        <button
+                                            className="btn btn-ghost btn-icon btn-sm"
+                                            onClick={() => handleDismiss(alert.id)}
+                                            title="Dismiss alert"
+                                        >
+                                            <X size={13} />
+                                        </button>
+                                    )}
                                 </div>
                             ))
                         )}
