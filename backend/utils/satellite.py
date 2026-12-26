@@ -11,6 +11,7 @@ Integrates:
 import json
 import math
 import os
+import threading
 import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -32,6 +33,7 @@ CDSE_PROCESS_URL = "https://sh.dataspace.copernicus.eu/api/v1/process"
 CDSE_CATALOG_URL = "https://sh.dataspace.copernicus.eu/api/v1/catalog/1.0.0/search"
 WAYBACK_CONFIG_URL = "https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json"
 
+_cache_lock = threading.Lock()
 _token_cache: Dict[str, Any] = {"access_token": None, "expires_at": 0.0}
 _wayback_cache: Dict[str, Any] = {"fetched_at": 0.0, "before": None, "after": None, "releases": []}
 _image_cache: OrderedDict[str, Tuple[float, bytes, str]] = OrderedDict()
@@ -50,8 +52,9 @@ def _get_cdse_token() -> Optional[str]:
         return None
 
     now = time.time()
-    if _token_cache["access_token"] and now < _token_cache["expires_at"]:
-        return _token_cache["access_token"]
+    with _cache_lock:
+        if _token_cache["access_token"] and now < _token_cache["expires_at"]:
+            return _token_cache["access_token"]
 
     try:
         resp = requests.post(
@@ -69,8 +72,9 @@ def _get_cdse_token() -> Optional[str]:
         payload = resp.json()
         token = payload.get("access_token")
         expires_in = int(payload.get("expires_in", 600))
-        _token_cache["access_token"] = token
-        _token_cache["expires_at"] = now + max(60, expires_in - 60)
+        with _cache_lock:
+            _token_cache["access_token"] = token
+            _token_cache["expires_at"] = now + max(60, expires_in - 60)
         return token
     except Exception as exc:
         print(f"CDSE auth exception: {exc}")
@@ -80,8 +84,9 @@ def _get_cdse_token() -> Optional[str]:
 def get_wayback_releases() -> Dict[str, Any]:
     """Fetch and cache Esri Wayback release catalog (picks ~2020 baseline & latest release)."""
     now = time.time()
-    if _wayback_cache["before"] and now - _wayback_cache["fetched_at"] < 86400:
-        return _wayback_cache
+    with _cache_lock:
+        if _wayback_cache["before"] and now - _wayback_cache["fetched_at"] < 86400:
+            return dict(_wayback_cache)
 
     fallback = {
         "before": {"release": "10539", "date": "2020-01-08", "title": "World Imagery (Wayback 2020-01-08)"},
@@ -108,20 +113,21 @@ def get_wayback_releases() -> Dict[str, Any]:
         after_rel = parsed[-1]
         before_rel = next((r for r in parsed if r["date"] >= "2020-01-01"), parsed[0])
 
-        _wayback_cache.update(
-            {
-                "fetched_at": now,
-                "before": before_rel,
-                "after": after_rel,
-                "releases": [
-                    parsed[0],
-                    before_rel,
-                    parsed[len(parsed) // 2],
-                    after_rel,
-                ],
-            }
-        )
-        return _wayback_cache
+        with _cache_lock:
+            _wayback_cache.update(
+                {
+                    "fetched_at": now,
+                    "before": before_rel,
+                    "after": after_rel,
+                    "releases": [
+                        parsed[0],
+                        before_rel,
+                        parsed[len(parsed) // 2],
+                        after_rel,
+                    ],
+                }
+            )
+            return dict(_wayback_cache)
     except Exception as exc:
         print(f"Wayback config fetch warning: {exc}")
         return fallback
@@ -661,11 +667,12 @@ def get_plot_imagery(plot, mode: str = "wayback_after") -> Tuple[bytes, str]:
     """Return PNG bytes for requested satellite visualization mode (with LRU cache)."""
     cache_key = f"{plot.plot_id}:{mode}"
     now = time.time()
-    if cache_key in _image_cache:
-        ts, data, mime = _image_cache[cache_key]
-        if now - ts < IMAGE_CACHE_TTL:
-            _image_cache.move_to_end(cache_key)
-            return data, mime
+    with _cache_lock:
+        if cache_key in _image_cache:
+            ts, data, mime = _image_cache[cache_key]
+            if now - ts < IMAGE_CACHE_TTL:
+                _image_cache.move_to_end(cache_key)
+                return data, mime
 
     ring = _prepare_ring(plot)
     bbox = _padded_bbox(ring)
@@ -680,7 +687,9 @@ def get_plot_imagery(plot, mode: str = "wayback_after") -> Tuple[bytes, str]:
     else:
         raise ValueError(f"Unsupported imagery mode: {mode}")
 
-    _image_cache[cache_key] = (now, img_bytes, "image/png")
-    if len(_image_cache) > MAX_IMAGE_CACHE:
-        _image_cache.popitem(last=False)
+    with _cache_lock:
+        _image_cache[cache_key] = (now, img_bytes, "image/png")
+        _image_cache.move_to_end(cache_key)
+        while len(_image_cache) > MAX_IMAGE_CACHE:
+            _image_cache.popitem(last=False)
     return img_bytes, "image/png"
