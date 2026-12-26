@@ -16,8 +16,7 @@ async def list_violations(
     is_resolved: Optional[bool] = None,
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """List all violations with optional filters"""
     query = db.query(models.Violation)
@@ -32,8 +31,7 @@ async def list_violations(
 @router.get("/{violation_id}", response_model=schemas.ViolationResponse)
 async def get_violation(
     violation_id: int,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Get single violation details"""
     violation = db.query(models.Violation).filter(models.Violation.id == violation_id).first()
