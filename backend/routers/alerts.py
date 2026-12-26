@@ -16,8 +16,7 @@ async def list_alerts(
     is_read: Optional[bool] = None,
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """List all alerts with optional filters"""
     query = db.query(models.Alert).filter(models.Alert.is_dismissed == False)
@@ -33,8 +32,7 @@ async def list_alerts(
 
 @router.get("/unread-count")
 async def get_unread_count(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
     """Get count of unread alerts"""
     count = db.query(models.Alert).filter(
@@ -60,7 +58,7 @@ async def create_alert(
 async def mark_alert_read(
     alert_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(require_role(["admin", "analyst"]))
 ):
     """Mark an alert as read"""
     db_alert = db.query(models.Alert).filter(models.Alert.id == alert_id).first()
@@ -74,7 +72,7 @@ async def mark_alert_read(
 @router.patch("/mark-all-read")
 async def mark_all_alerts_read(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(require_role(["admin", "analyst"]))
 ):
     """Mark all alerts as read"""
     db.query(models.Alert).filter(models.Alert.is_read == False).update({"is_read": True})
@@ -85,7 +83,7 @@ async def mark_all_alerts_read(
 async def dismiss_alert(
     alert_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(require_role(["admin", "analyst"]))
 ):
     """Dismiss an alert"""
     db_alert = db.query(models.Alert).filter(models.Alert.id == alert_id).first()
