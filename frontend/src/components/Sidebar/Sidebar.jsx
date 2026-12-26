@@ -8,6 +8,7 @@ import {
     CalendarCheck,
     Bell,
     LogOut,
+    Lock,
     Sun,
     Moon,
 } from 'lucide-react';
@@ -90,36 +91,45 @@ const Sidebar = () => {
 
                     <div className="nav-section">
                         <div className="nav-section-title">System</div>
-                        <button
-                            type="button"
-                            className="nav-item"
-                            style={{ background: 'transparent', width: '100%', textAlign: 'left' }}
-                            onClick={() => setShowNotificationSettings(true)}
-                        >
-                            <Bell size={16} strokeWidth={1.75} />
-                            <span className="nav-label">Alert Rules</span>
-                        </button>
-                        <button
-                            type="button"
-                            className="nav-item"
-                            style={{ background: 'transparent', width: '100%', textAlign: 'left' }}
-                            onClick={handleLogout}
-                        >
-                            <LogOut size={16} strokeWidth={1.75} />
-                            <span className="nav-label">Sign Out</span>
-                        </button>
+                        {user ? (
+                            <>
+                                <button
+                                    type="button"
+                                    className="nav-item"
+                                    style={{ background: 'transparent', width: '100%', textAlign: 'left' }}
+                                    onClick={() => setShowNotificationSettings(true)}
+                                >
+                                    <Bell size={16} strokeWidth={1.75} />
+                                    <span className="nav-label">Alert Rules</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className="nav-item"
+                                    style={{ background: 'transparent', width: '100%', textAlign: 'left' }}
+                                    onClick={handleLogout}
+                                >
+                                    <LogOut size={16} strokeWidth={1.75} />
+                                    <span className="nav-label">Sign Out</span>
+                                </button>
+                            </>
+                        ) : (
+                            <NavLink to="/login" className="nav-item">
+                                <Lock size={15} strokeWidth={1.75} />
+                                <span className="nav-label">Operator Sign-In</span>
+                            </NavLink>
+                        )}
                     </div>
                 </nav>
 
-                {user && (
-                    <div className="sidebar-footer">
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 2px' }}>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} className="micro-label">
-                                <span className="led green pulse" />
-                                <span className="nav-label">S2-L2A LIVE</span>
-                            </span>
-                            <span className="hardware-screw" />
-                        </div>
+                <div className="sidebar-footer">
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 2px' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} className="micro-label">
+                            <span className="led green pulse" />
+                            <span className="nav-label">S2-L2A LIVE</span>
+                        </span>
+                        <span className="hardware-screw" />
+                    </div>
+                    {user ? (
                         <div className="user-menu">
                             <div className="user-avatar">
                                 {user.username.charAt(0).toUpperCase()}
@@ -129,8 +139,18 @@ const Sidebar = () => {
                                 <div className="user-role">{user.role}</div>
                             </div>
                         </div>
-                    </div>
-                )}
+                    ) : (
+                        <div className="user-menu">
+                            <div className="user-avatar" style={{ background: 'var(--bg-screen)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}>
+                                G
+                            </div>
+                            <div className="user-info">
+                                <div className="user-name">Public View</div>
+                                <div className="user-role">Sandbox Mode</div>
+                            </div>
+                        </div>
+                    )}
+                </div>
             </aside>
 
             <NotificationSettings
