@@ -14,12 +14,18 @@ import schemas
 load_dotenv()
 
 # Security configuration
-SECRET_KEY = os.getenv("SECRET_KEY", "csidc-hackathon-secret-key-change-in-production")
+_DEV_SECRET_FALLBACK = "csidc-hackathon-secret-key-change-in-production"
+SECRET_KEY = os.getenv("SECRET_KEY", "").strip()
+if not SECRET_KEY:
+    if os.getenv("DATABASE_URL"):
+        raise RuntimeError("SECRET_KEY environment variable is required in production.")
+    SECRET_KEY = _DEV_SECRET_FALLBACK
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", str(60 * 24)))  # 24 hours
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
+optional_oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
@@ -58,6 +64,22 @@ async def get_current_user(
     if user is None:
         raise credentials_exception
     return user
+
+async def get_optional_user(
+    token: Optional[str] = Depends(optional_oauth2_scheme),
+    db: Session = Depends(get_db)
+) -> Optional[models.User]:
+    """Return authenticated user when a valid Bearer token is present, else None."""
+    if not token:
+        return None
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        username: Optional[str] = payload.get("sub")
+        if not username:
+            return None
+    except JWTError:
+        return None
+    return db.query(models.User).filter(models.User.username == username).first()
 
 def require_role(allowed_roles: list):
     """Dependency to check if user has required role"""
