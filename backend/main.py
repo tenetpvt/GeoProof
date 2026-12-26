@@ -36,7 +36,7 @@ extra_origins = [
     if origin.strip()
 ]
 allow_origins = list(dict.fromkeys(default_origins + extra_origins))
-allow_origin_regex = os.getenv("ALLOWED_ORIGIN_REGEX") or r"https://.*\.(vercel\.app|onrender\.com)"
+allow_origin_regex = os.getenv("ALLOWED_ORIGIN_REGEX") or None
 
 app.add_middleware(
     CORSMiddleware,
