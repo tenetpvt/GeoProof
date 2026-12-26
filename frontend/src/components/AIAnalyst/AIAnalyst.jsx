@@ -52,8 +52,15 @@ const AIAnalyst = ({ plot }) => {
 
     const renderMarkdown = (text) => {
         if (!text) return null;
+        const escapeHtml = (str) =>
+            str
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
         return text.split('\n').map((line, i) => {
-            const html = line
+            const html = escapeHtml(line)
                 .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
                 .replace(/\*(.*?)\*/g, '<em>$1</em>');
             if (html.trim().startsWith('- ') || html.trim().startsWith('• ')) {
@@ -94,8 +101,11 @@ const AIAnalyst = ({ plot }) => {
                 history: messages.slice(-6).map(m => ({ role: m.role, content: m.content })),
             });
             setMessages(prev => [...prev, { role: 'ai', content: res.data.response }]);
-        } catch {
-            setMessages(prev => [...prev, { role: 'ai', content: 'Error processing request.' }]);
+        } catch (err) {
+            const msg = err.response?.status === 429
+                ? (err.response?.data?.detail || 'Rate limit reached. Wait a moment and retry.')
+                : 'Error processing request.';
+            setMessages(prev => [...prev, { role: 'ai', content: msg }]);
         } finally {
             setIsLoading(false);
         }
