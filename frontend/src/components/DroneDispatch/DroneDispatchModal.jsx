@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import api from '../../api/axios';
 
-const DroneDispatchModal = ({ isOpen, onClose, plot, onDispatched }) => {
+const DroneDispatchModal = ({ isOpen, onClose, plot, onDispatched, sandboxMode = false }) => {
     const [formData, setFormData] = useState({
         survey_type: 'detailed',
         priority: 'medium',
@@ -57,24 +57,26 @@ const DroneDispatchModal = ({ isOpen, onClose, plot, onDispatched }) => {
         setError(null);
 
         try {
-            const scheduledDateTime = `${formData.scheduled_date || getDefaultDate()}T${formData.scheduled_time}:00`;
+            if (!sandboxMode) {
+                const scheduledDateTime = `${formData.scheduled_date || getDefaultDate()}T${formData.scheduled_time}:00`;
 
-            let targetPlotId = plot.id;
-            if (!targetPlotId && plot.plot_id) {
-                const lookup = await api.get(`/plots/by-code/${encodeURIComponent(plot.plot_id)}`);
-                targetPlotId = lookup.data.id;
-            }
-            if (!targetPlotId) {
-                throw new Error('Plot record not found in backend database.');
-            }
+                let targetPlotId = plot.id;
+                if (!targetPlotId && plot.plot_id) {
+                    const lookup = await api.get(`/plots/by-code/${encodeURIComponent(plot.plot_id)}`);
+                    targetPlotId = lookup.data.id;
+                }
+                if (!targetPlotId) {
+                    throw new Error('Plot record not found in backend database.');
+                }
 
-            await api.post('/drone/dispatch', {
-                plot_id: targetPlotId,
-                scheduled_date: scheduledDateTime,
-                priority: formData.priority,
-                survey_type: formData.survey_type,
-                notes: formData.notes || null
-            });
+                await api.post('/drone/dispatch', {
+                    plot_id: targetPlotId,
+                    scheduled_date: scheduledDateTime,
+                    priority: formData.priority,
+                    survey_type: formData.survey_type,
+                    notes: formData.notes || null
+                });
+            }
 
             // Start simulation
             setSimulating(true);
@@ -120,6 +122,11 @@ const DroneDispatchModal = ({ isOpen, onClose, plot, onDispatched }) => {
                     <div className="dispatch-plot-id">{plot.plot_id}</div>
                     <div className="dispatch-plot-name">{plot.industry_name}</div>
                     <div className="dispatch-plot-area">{plot.industrial_area}</div>
+                    {sandboxMode && (
+                        <div className="badge badge-info" style={{ marginTop: 6 }}>
+                            Sandbox preview — not saved to database
+                        </div>
+                    )}
                 </div>
 
                 {error && (
@@ -243,7 +250,7 @@ const DroneDispatchModal = ({ isOpen, onClose, plot, onDispatched }) => {
                             onClick={handleDispatch}
                             disabled={dispatching}
                         >
-                            {dispatching ? 'Dispatching...' : '🚁 Dispatch Drone'}
+                            {dispatching ? 'Dispatching...' : sandboxMode ? '▶ Simulate Dispatch' : '🚁 Dispatch Drone'}
                         </button>
                     </div>
                 )}
