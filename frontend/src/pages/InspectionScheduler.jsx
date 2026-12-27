@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { List, Calendar, RefreshCw, AlertTriangle, Send } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import Sidebar from '../components/Sidebar/Sidebar';
 import AlertsDropdown from '../components/Alerts/AlertsDropdown';
 import api from '../api/axios';
 import DroneDispatchModal from '../components/DroneDispatch/DroneDispatchModal';
 
 const InspectionScheduler = () => {
+    const { hasRole } = useAuth();
+    const canEdit = hasRole(['admin', 'analyst']);
     const [schedule, setSchedule] = useState([]);
     const [summary, setSummary] = useState({});
     const [loading, setLoading] = useState(true);
@@ -243,7 +246,8 @@ const InspectionScheduler = () => {
                 isOpen={isDispatchModalOpen}
                 onClose={() => setIsDispatchModalOpen(false)}
                 plot={selectedPlot}
-                onDispatched={() => fetchSchedule()}
+                sandboxMode={!canEdit}
+                onDispatched={() => { if (canEdit) fetchSchedule(); }}
             />
         </div>
     );
