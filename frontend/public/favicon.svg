@@ -1,6 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <rect width="100" height="100" rx="10" fill="#1a365d"/>
-  <path d="M20 70 L50 30 L80 70 Z" fill="none" stroke="#48bb78" stroke-width="4"/>
-  <circle cx="50" cy="50" r="8" fill="#ed8936"/>
-  <rect x="35" y="75" width="30" height="5" rx="2" fill="#4299e1"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect x="8" y="8" width="496" height="496" rx="96" fill="#F5F3EE" stroke="#CBC6BA" stroke-width="16"/>
+  <defs><clipPath id="outer"><circle cx="256" cy="256" r="186"/></clipPath></defs>
+  <g transform="translate(256 256) scale(1.04) translate(-256 -256)">
+    <path d="M 398.48 375.56 A 186.00 186.00 0 1 1 394.22 131.54 L 340.72 179.72 A 114.00 114.00 0 1 0 343.33 329.28 Z" fill="#1A1916"/>
+    <path d="M 438.89 222.10 A 186.00 186.00 0 0 1 397.86 376.30 L 342.94 329.73 A 114.00 114.00 0 0 0 368.09 235.23 Z" fill="#E0430A"/>
+    <rect x="258" y="222" width="190" height="68" fill="#E0430A" clip-path="url(#outer)"/>
+    <circle cx="208" cy="256" r="21" fill="#178A46"/>
+  </g>
 </svg>
