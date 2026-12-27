@@ -90,14 +90,14 @@ const Analytics = () => {
                                         <div className="stat-bed-value" style={{ color: 'var(--led-red)', fontSize: 22 }}>
                                             ₹{droneSavings.cost_without_system?.toLocaleString('en-IN')}
                                         </div>
-                                        <div className="micro-label" style={{ marginTop: 4 }}>All {droneSavings.total_plots} parcels</div>
+                                        <div className="micro-label" style={{ marginTop: 4 }}>All {droneSavings.total_plots?.toLocaleString('en-IN')} parcels (annualized)</div>
                                     </div>
                                     <div className="stat-bed">
                                         <div className="stat-bed-label">GeoProof Targeted Cost</div>
                                         <div className="stat-bed-value" style={{ fontSize: 22 }}>
                                             ₹{droneSavings.cost_with_system?.toLocaleString('en-IN')}
                                         </div>
-                                        <div className="micro-label" style={{ marginTop: 4 }}>{droneSavings.high_risk_plots} UAV dispatches</div>
+                                        <div className="micro-label" style={{ marginTop: 4 }}>{droneSavings.high_risk_plots?.toLocaleString('en-IN')} UAV dispatches</div>
                                     </div>
                                     <div className="stat-bed" style={{ borderColor: 'var(--led-green-border)', background: 'var(--led-green-soft)' }}>
                                         <div className="stat-bed-label" style={{ color: 'var(--led-green)' }}>Projected Savings</div>
@@ -127,11 +127,22 @@ const Analytics = () => {
                         </div>
 
                         {trends && (
-                            <div className="trends-grid">
-                                <TrendChart data={trends.violations} title="Suspicious Claims Detected" color="var(--led-red)" />
-                                <TrendChart data={trends.compliance} title="Reality Match Rate (%)" color="var(--led-green)" />
-                                <TrendChart data={trends.drone_surveys} title="Drone Surveys Required" color="var(--led-amber)" />
-                                <TrendChart data={trends.cost_savings} title="Cumulative Cost Savings (INR)" color="var(--accent)" />
+                            <div className="card">
+                                <div className="card-header">
+                                    <div>
+                                        <h3 className="card-title">Monthly Trend Curves</h3>
+                                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 3 }}>
+                                            Illustrative monthly projection (cumulative savings scale differs from the full-portfolio annual estimate above).
+                                        </div>
+                                    </div>
+                                    <span className="badge badge-warning">DEMO PROJECTION</span>
+                                </div>
+                                <div className="trends-grid">
+                                    <TrendChart data={trends.violations} title="Suspicious Claims Detected" color="var(--led-red)" />
+                                    <TrendChart data={trends.compliance} title="Reality Match Rate (%)" color="var(--led-green)" />
+                                    <TrendChart data={trends.drone_surveys} title="Drone Surveys Required" color="var(--led-amber)" />
+                                    <TrendChart data={trends.cost_savings} title="Monthly Pilot Savings (INR)" color="var(--accent)" />
+                                </div>
                             </div>
                         )}
 

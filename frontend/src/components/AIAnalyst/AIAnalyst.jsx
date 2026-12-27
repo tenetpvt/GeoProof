@@ -39,7 +39,6 @@ const AIAnalyst = ({ plot }) => {
         api.post('/ai/analyze', buildPayload())
             .then(res => {
                 setSummary(res.data.summary);
-                setMessages([{ role: 'ai', content: res.data.summary }]);
             })
             .catch(err => {
                 setSummary(err.response?.status === 429 ? 'AI quota overloaded. Try again shortly.' : 'AI Analysis unavailable.');
@@ -59,29 +58,32 @@ const AIAnalyst = ({ plot }) => {
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
-        return text.split('\n').map((line, i) => {
-            const html = escapeHtml(line)
+        const formatInline = (str) =>
+            escapeHtml(str)
                 .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
                 .replace(/\*(.*?)\*/g, '<em>$1</em>');
-            if (html.trim().startsWith('- ') || html.trim().startsWith('• ')) {
+        return text.split('\n').map((line, i) => {
+            const trimmed = line.trim();
+            if (!trimmed) return <br key={i} />;
+            const bulletMatch = trimmed.match(/^[-•*]\s+(.*)$/);
+            if (bulletMatch) {
                 return (
                     <div key={i} className="ai-list-item">
                         <span className="ai-bullet">›</span>
-                        <span dangerouslySetInnerHTML={{ __html: html.trim().slice(2) }} />
+                        <span dangerouslySetInnerHTML={{ __html: formatInline(bulletMatch[1]) }} />
                     </div>
                 );
             }
-            const numMatch = html.trim().match(/^(\d+)\.\s(.*)$/);
+            const numMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
             if (numMatch) {
                 return (
                     <div key={i} className="ai-list-item">
                         <span className="ai-bullet mono">{numMatch[1]}.</span>
-                        <span dangerouslySetInnerHTML={{ __html: numMatch[2] }} />
+                        <span dangerouslySetInnerHTML={{ __html: formatInline(numMatch[2]) }} />
                     </div>
                 );
             }
-            if (!html.trim()) return <br key={i} />;
-            return <p key={i} className="ai-text-line" dangerouslySetInnerHTML={{ __html: html }} />;
+            return <p key={i} className="ai-text-line" dangerouslySetInnerHTML={{ __html: formatInline(line) }} />;
         });
     };
 
@@ -98,7 +100,10 @@ const AIAnalyst = ({ plot }) => {
                 query: messageText,
                 plot_id: plot.plot_id,
                 context: { ...payload, utilization: `${payload.utilization_percentage}%` },
-                history: messages.slice(-6).map(m => ({ role: m.role, content: m.content })),
+                history: [
+                    ...(summary ? [{ role: 'ai', content: summary }] : []),
+                    ...messages.slice(-5).map(m => ({ role: m.role, content: m.content })),
+                ],
             });
             setMessages(prev => [...prev, { role: 'ai', content: res.data.response }]);
         } catch (err) {
@@ -203,6 +208,11 @@ const AIAnalyst = ({ plot }) => {
 
             <div className="ai-chat-interface">
                 <div className="chat-messages-area">
+                    {messages.length === 0 && !isLoading && (
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', padding: '6px 2px', lineHeight: 1.5 }}>
+                            Run a quick action above or ask a follow-up question about this plot.
+                        </div>
+                    )}
                     {messages.map((msg, i) => (
                         <div key={i} className={`chat-bubble-row ${msg.role}`}>
                             <div className="chat-bubble">

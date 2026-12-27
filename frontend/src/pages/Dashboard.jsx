@@ -128,9 +128,10 @@ const Dashboard = () => {
         setAllPlotProperties(featureProperties);
 
         const total = featureProperties.length;
-        const allotted = featureProperties.filter(p => (p.status_inf || p.status_from_csidc) === 'ALLOTTED').length;
-        const available = featureProperties.filter(p => (p.status_inf || p.status_from_csidc) === 'AVAILABLE').length;
-        const unavailable = featureProperties.filter(p => (p.status_inf || p.status_from_csidc) === 'UNAVAILABLE').length;
+        const getStatus = (p) => p.status_inf || p.status_from_csidc || 'UNAVAILABLE';
+        const allotted = featureProperties.filter(p => getStatus(p) === 'ALLOTTED').length;
+        const available = featureProperties.filter(p => getStatus(p) === 'AVAILABLE').length;
+        const unavailable = featureProperties.filter(p => getStatus(p) !== 'ALLOTTED' && getStatus(p) !== 'AVAILABLE').length;
 
         const districtMap = {};
         featureProperties.forEach(p => {

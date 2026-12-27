@@ -1446,6 +1446,7 @@ a { color: inherit; text-decoration: none; }
   min-height: 420px;
 }
 .ai-summary-card {
+  flex-shrink: 0;
   background: var(--bg-screen);
   border: 1px solid var(--border);
   border-left: 3px solid var(--accent);

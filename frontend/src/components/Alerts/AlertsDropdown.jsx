@@ -8,7 +8,8 @@ const AlertsDropdown = () => {
     const canManageAlerts = hasRole(['admin', 'analyst']);
     const [isOpen, setIsOpen] = useState(false);
     const [alerts, setAlerts] = useState([]);
-    const [unreadCount, setUnreadCount] = useState(0);
+    const [unreadCount, setUnreadCount] = useState(null);
+    const [countError, setCountError] = useState(false);
     const dropdownRef = useRef(null);
 
     useEffect(() => {
@@ -41,8 +42,10 @@ const AlertsDropdown = () => {
         try {
             const response = await api.get('/alerts/unread-count');
             setUnreadCount(response.data.unread_count);
+            setCountError(false);
         } catch (error) {
             console.error('Failed to fetch unread count:', error);
+            setCountError(true);
         }
     };
 
@@ -90,17 +93,28 @@ const AlertsDropdown = () => {
         return 'NOW';
     };
 
+    const hasAlerts = unreadCount !== null && unreadCount > 0;
+    const pillLedClass = unreadCount === null ? '' : hasAlerts ? 'red pulse' : 'green';
+    const pillLabel = unreadCount === null
+        ? (countError ? 'ALERTS —' : 'SYNCING...')
+        : hasAlerts
+        ? `${unreadCount} ALERTS`
+        : 'NOMINAL';
+
     return (
         <div className="alerts-dropdown" ref={dropdownRef}>
             <button
                 type="button"
-                className={`alert-pill-btn ${unreadCount > 0 ? 'has-alerts' : ''}`}
+                className={`alert-pill-btn ${hasAlerts ? 'has-alerts' : ''}`}
                 onClick={handleToggle}
                 aria-label="Open alerts"
             >
-                <span className={`led ${unreadCount > 0 ? 'red pulse' : 'green'}`} />
+                <span
+                    className={`led ${pillLedClass}`}
+                    style={unreadCount === null ? { background: 'var(--text-muted)' } : undefined}
+                />
                 <Bell size={13} />
-                <span>{unreadCount > 0 ? `${unreadCount} ALERTS` : 'NOMINAL'}</span>
+                <span>{pillLabel}</span>
             </button>
 
             {isOpen && (
