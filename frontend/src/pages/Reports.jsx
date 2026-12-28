@@ -183,7 +183,7 @@ const Reports = () => {
                                     <div>
                                         <div style={{ fontWeight: 700, fontSize: 14 }}>Quick Snapshot</div>
                                         <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
-                                            Instant browser-compiled executive summary (available to all roles).
+                                            Instant browser-compiled executive summary PDF.
                                         </p>
                                     </div>
                                     <button

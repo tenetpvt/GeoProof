@@ -76,7 +76,7 @@ const Login = () => {
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                                 <div className="sidebar-logo-box" style={{ width: 36, height: 36 }}>
-                                    <img src="/logo.png" alt="GeoProof" />
+                                    <img src="/favicon.svg" alt="GeoProof" />
                                 </div>
                                 <div>
                                     <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.02em' }}>GeoProof</div>

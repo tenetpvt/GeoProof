@@ -121,7 +121,9 @@ const AlertsDropdown = () => {
                 <div className="alerts-panel">
                     <div className="alerts-header">
                         <span className="micro-label" style={{ color: 'var(--text-primary)' }}>
-                            Signal Log ({alerts.length})
+                            {unreadCount !== null
+                                ? `Signal Log · ${unreadCount} Unread / ${alerts.length} Shown`
+                                : `Signal Log (${alerts.length})`}
                         </span>
                         {canManageAlerts && unreadCount > 0 && (
                             <button className="btn btn-sm btn-secondary" onClick={handleMarkAllRead}>

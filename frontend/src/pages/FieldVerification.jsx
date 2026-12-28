@@ -142,7 +142,7 @@ const FieldVerification = () => {
                                                     <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{d.plot_name}</div>
                                                 </td>
                                                 <td>{d.industrial_area}</td>
-                                                <td className="mono" style={{ fontSize: 11 }}>{d.survey_type?.toUpperCase()}</td>
+                                                <td className="mono" style={{ fontSize: 11 }}>{d.survey_type?.replace(/_/g, ' ').toUpperCase()}</td>
                                                 <td><span className={`badge ${badgeForPriority(d.priority)}`}>{d.priority}</span></td>
                                                 <td className="mono" style={{ fontSize: 11 }}>{new Date(d.scheduled_date).toLocaleDateString('en-IN')}</td>
                                                 <td><span className={`badge ${badgeForStatus(d.status)}`}>{d.status?.replace('_', ' ')}</span></td>

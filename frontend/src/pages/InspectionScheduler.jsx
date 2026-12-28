@@ -104,15 +104,15 @@ const InspectionScheduler = () => {
                         </div>
                         <div className="stat-bed">
                             <div className="stat-bed-label"><span className="led red" /> Critical</div>
-                            <div className="stat-bed-value" style={{ color: 'var(--led-red)' }}>{summary.critical || 0}</div>
+                            <div className="stat-bed-value" style={{ color: 'var(--led-red)' }}>{(summary.critical || 0).toLocaleString()}</div>
                         </div>
                         <div className="stat-bed">
                             <div className="stat-bed-label"><span className="led amber" /> High Priority</div>
-                            <div className="stat-bed-value" style={{ color: 'var(--led-amber)' }}>{summary.high || 0}</div>
+                            <div className="stat-bed-value" style={{ color: 'var(--led-amber)' }}>{(summary.high || 0).toLocaleString()}</div>
                         </div>
                         <div className="stat-bed">
                             <div className="stat-bed-label"><span className="led green" /> Low / Routine</div>
-                            <div className="stat-bed-value" style={{ color: 'var(--led-green)' }}>{summary.low || 0}</div>
+                            <div className="stat-bed-value" style={{ color: 'var(--led-green)' }}>{(summary.low || 0).toLocaleString()}</div>
                         </div>
                     </div>
 
@@ -180,7 +180,7 @@ const InspectionScheduler = () => {
                                                             {item.urgency}
                                                         </span>
                                                     </td>
-                                                    <td className="mono" style={{ fontSize: 11 }}>{item.suggested_date}</td>
+                                                    <td className="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>{item.suggested_date}</td>
                                                     <td>
                                                         <div className="reason-tags">
                                                             {item.reasons.slice(0, 2).map((r, j) => {
@@ -229,7 +229,11 @@ const InspectionScheduler = () => {
                                                             <span className={`badge ${meta.badge}`}>{item.priority_score}</span>
                                                         </div>
                                                         <div className="cal-item-industry">{item.industry_name}</div>
-                                                        <div className="cal-item-meta">{item.industrial_area} · {item.sector}</div>
+                                                        <div className="cal-item-meta">
+                                                            {item.industry_name?.toLowerCase().startsWith((item.industrial_area || '').toLowerCase())
+                                                                ? item.sector
+                                                                : `${item.industrial_area} · ${item.sector}`}
+                                                        </div>
                                                     </div>
                                                 );
                                             })}

@@ -609,9 +609,13 @@ const PlotPanel = ({ plot, onClose, onUpdate, isDrawing, onStartDrawing, onStopD
                             <div className="plot-detail-row"><span className="plot-detail-label">Total Premium</span><span className="plot-detail-value mono" style={{ color: 'var(--accent)' }}>{formatCurrency(plot.total_premium)}</span></div>
                             <div className="plot-detail-row">
                                 <span className="plot-detail-label">Dues Status</span>
-                                <span className="plot-detail-value" style={{ display: 'inline-flex', gap: 5 }}>
-                                    <span className={`badge ${plot.lease_paid !== false ? 'badge-success' : 'badge-danger'}`}>LEASE</span>
-                                    <span className={`badge ${plot.water_charges_paid !== false ? 'badge-success' : 'badge-danger'}`}>WATER</span>
+                                <span className="plot-detail-value" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                                    <span className={`badge ${plot.lease_paid !== false ? 'badge-success' : 'badge-danger'}`}>
+                                        LEASE: {plot.lease_paid !== false ? 'PAID' : 'DUE'}
+                                    </span>
+                                    <span className={`badge ${plot.water_charges_paid !== false ? 'badge-success' : 'badge-danger'}`}>
+                                        WATER: {plot.water_charges_paid !== false ? 'PAID' : 'DUE'}
+                                    </span>
                                 </span>
                             </div>
                         </div>

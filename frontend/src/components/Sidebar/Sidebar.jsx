@@ -40,7 +40,7 @@ const Sidebar = () => {
             <aside className="sidebar">
                 <div className="sidebar-header">
                     <div className="sidebar-logo-box">
-                        <img src="/logo.png" alt="GeoProof Logo" />
+                        <img src="/favicon.svg" alt="GeoProof Logo" />
                     </div>
                     <div>
                         <div className="sidebar-title">GEOPROOF</div>

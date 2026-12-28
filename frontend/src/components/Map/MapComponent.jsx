@@ -103,14 +103,21 @@ const MapComponent = ({
                 });
             }
 
+            const isZoomedOut = resolution > 15;
             const styles = [
                 new Style({
                     stroke: new Stroke({
-                        color: isSelected ? '#ff5a1f' : theme === 'dark' ? 'rgba(14,14,12,0.85)' : 'rgba(26,25,22,0.55)',
-                        width: isSelected ? 3 : 1,
+                        color: isSelected
+                            ? '#ff5a1f'
+                            : isZoomedOut
+                            ? color + 'AA'
+                            : theme === 'dark'
+                            ? 'rgba(14,14,12,0.85)'
+                            : 'rgba(26,25,22,0.55)',
+                        width: isSelected ? 3 : isZoomedOut ? 0.6 : 1,
                     }),
                     fill: new Fill({
-                        color: color + (isSelected ? 'CC' : '82'),
+                        color: color + (isSelected ? 'CC' : isZoomedOut ? 'B0' : '82'),
                     }),
                 }),
             ];
