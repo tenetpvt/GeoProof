@@ -215,22 +215,6 @@ const PlotPanel = ({ plot, onClose, onUpdate, isDrawing, onStartDrawing, onStopD
         if (scanningSatellite) return;
         setScanningSatellite(true);
         setScanError(null);
-        if (!canEdit) {
-            setDbViolations(prev => [
-                {
-                    id: `sandbox-${Date.now()}`,
-                    violation_type: 'encroachment',
-                    description: `Sandbox preview boundary (${encroachmentData.area.toFixed(1)} sqm)`,
-                    detected_date: new Date().toISOString(),
-                    is_resolved: false,
-                },
-                ...prev,
-            ]);
-            setViolationFeedback({ type: 'success', text: 'Sandbox preview only — sign in as Operator to save to DB.' });
-            onStopDrawing();
-            setSavingViolation(false);
-            return;
-        }
         try {
             const res = await api.post(`/satellite/scan/${encodeURIComponent(plot.plot_id)}?auto_flag=${autoFlag}`);
             setSatelliteScan(res.data);

@@ -32,6 +32,14 @@ const STATUS_LABELS = {
     UNAVAILABLE: 'Unavailable',
 };
 
+const escapeHtml = (val) =>
+    String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
 const BASE_TILE_URLS = {
     light: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
     lightRef: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
@@ -354,11 +362,11 @@ const MapComponent = ({
                 popupRef.current.innerHTML = `
                     <div class="map-popup-card">
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-                            <strong class="mono" style="font-size:12px;">${plotData.plot_id}</strong>
-                            <span style="background:${statusColor};color:#fff;padding:1px 6px;border-radius:2px;font-family:var(--font-mono);font-size:9px;font-weight:700;text-transform:uppercase;">${plotData.status_label}</span>
+                            <strong class="mono" style="font-size:12px;">${escapeHtml(plotData.plot_id)}</strong>
+                            <span style="background:${statusColor};color:#fff;padding:1px 6px;border-radius:2px;font-family:var(--font-mono);font-size:9px;font-weight:700;text-transform:uppercase;">${escapeHtml(plotData.status_label)}</span>
                         </div>
-                        <div style="font-size:11px;color:var(--text-secondary);">${plotData.industry_name}</div>
-                        <div class="mono" style="font-size:10px;color:var(--text-muted);margin-top:3px;">${plotData.district} · ${plotData.total_area ? `${Number(plotData.total_area).toLocaleString()} SQM` : 'N/A'}</div>
+                        <div style="font-size:11px;color:var(--text-secondary);">${escapeHtml(plotData.industry_name)}</div>
+                        <div class="mono" style="font-size:10px;color:var(--text-muted);margin-top:3px;">${escapeHtml(plotData.district)} · ${plotData.total_area ? `${Number(plotData.total_area).toLocaleString()} SQM` : 'N/A'}</div>
                     </div>
                 `;
             } else {
@@ -386,9 +394,9 @@ const MapComponent = ({
                 hoverTooltipRef.current.innerHTML = `
                     <div class="mono" style="font-weight:700;display:flex;align-items:center;gap:6px;">
                         <span style="width:6px;height:6px;border-radius:50%;background:${statusColor};display:inline-block;"></span>
-                        ${props.uid || `Plot ${props.plotno_inf || 'N/A'}`}
+                        ${escapeHtml(props.uid || `Plot ${props.plotno_inf || 'N/A'}`)}
                     </div>
-                    <div style="color:var(--text-secondary);font-size:10.5px;">${props.industrial || props.industri_1 || 'N/A'}</div>
+                    <div style="color:var(--text-secondary);font-size:10.5px;">${escapeHtml(props.industrial || props.industri_1 || 'N/A')}</div>
                 `;
             } else {
                 hoverOverlayRef.current.setPosition(undefined);
